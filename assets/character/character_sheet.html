@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PERSONNEL FILE — Tactical Readiness Display</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   PERSONNEL FILE — CHARACTER STATUS DISPLAY v1.0
+   AUBREY Medical / Tactical Readiness Interface
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --cyan:#4dd0e1;--magenta:#ab47bc;--amber:#ffa726;
+  --red:#ef5350;--green:#66bb6a;--bg:#0a0e14;
+  --panel:#0d1117;--border:#1a2332;--text:#b0b8c8;
+  --glow-cyan:0 0 8px #4dd0e188,0 0 20px #4dd0e144;
+  --glow-magenta:0 0 8px #ab47bc88,0 0 20px #ab47bc44;
+  --font-heading:'Rajdhani',sans-serif;
+  --font-body:'IBM Plex Mono',monospace;
+}
+html{font-size:14px;scroll-behavior:smooth}
+body{
+  font-family:var(--font-body);color:var(--text);
+  background:var(--bg);min-height:100vh;overflow-x:hidden;
+  line-height:1.5;position:relative;
+}
+
+/* ── SCANLINE OVERLAY ── */
+body::before{
+  content:'';position:fixed;inset:0;z-index:9999;pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);
+}
+
+/* ── CRT VIGNETTE ── */
+body::after{
+  content:'';position:fixed;inset:0;z-index:9998;pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,0.35) 100%);
+}
+
+/* ── STAR FIELD ── */
+.starfield{
+  position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;
+}
+.starfield .star{
+  position:absolute;border-radius:50%;background:#fff;
+  animation:twinkle var(--dur) ease-in-out infinite alternate;
+}
+@keyframes twinkle{0%{opacity:var(--o1)}100%{opacity:var(--o2)}}
+
+/* ── LAYOUT ── */
+.cs-wrapper{
+  max-width:1340px;margin:0 auto;padding:1rem 1.5rem 2rem;
+  position:relative;z-index:1;
+}
+
+/* ── HEADER ── */
+.cs-header{
+  display:flex;align-items:center;justify-content:space-between;
+  border-bottom:1px solid var(--border);padding-bottom:0.75rem;margin-bottom:1rem;
+}
+.cs-header-left{display:flex;align-items:baseline;gap:1rem;}
+.cs-title{
+  font-family:var(--font-heading);font-weight:700;
+  font-size:1.8rem;letter-spacing:0.1em;color:#fff;
+  text-shadow:var(--glow-cyan);text-transform:uppercase;
+}
+.cs-subtitle{
+  font-family:var(--font-body);font-size:0.65rem;
+  color:var(--cyan);letter-spacing:0.15em;opacity:0.7;
+  text-transform:uppercase;
+}
+.status-cluster{display:flex;align-items:center;gap:0.5rem;font-size:0.7rem;}
+.status-dot{
+  width:8px;height:8px;border-radius:50%;
+  background:var(--green);
+  box-shadow:0 0 6px var(--green),0 0 12px rgba(102,187,106,0.3);
+  animation:pulse-dot 2s ease-in-out infinite;
+}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:0.5}}
+.status-label{color:var(--green);text-transform:uppercase;letter-spacing:0.1em;}
+
+/* ── TOP BAR: VITALS ── */
+#charVitals{
+  display:grid;grid-template-columns:2fr auto 1.5fr auto;gap:12px;
+  align-items:center;margin-bottom:1rem;
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:4px;padding:12px 16px;
+}
+.vital-block{display:flex;flex-direction:column;gap:4px;}
+.vital-label{
+  font-family:var(--font-heading);font-size:0.65rem;
+  letter-spacing:0.12em;text-transform:uppercase;color:var(--cyan);opacity:0.7;
+}
+/* HP Bar */
+.hp-bar-wrap{
+  background:#111820;border:1px solid var(--border);border-radius:3px;
+  height:22px;position:relative;overflow:hidden;
+}
+.hp-bar-fill{
+  height:100%;border-radius:2px;transition:width 0.6s ease,background 0.4s ease;
+  position:relative;
+}
+.hp-bar-fill.green{background:var(--green);box-shadow:inset 0 0 8px rgba(102,187,106,0.3)}
+.hp-bar-fill.amber{background:var(--amber);box-shadow:inset 0 0 8px rgba(255,167,38,0.3)}
+.hp-bar-fill.red{background:var(--red);box-shadow:inset 0 0 8px rgba(239,83,80,0.3)}
+.hp-bar-fill.critical{background:var(--red);animation:pulse-bar 1s ease-in-out infinite}
+@keyframes pulse-bar{0%,100%{opacity:1}50%{opacity:0.5}}
+.hp-bar-text{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:0.75rem;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,0.6);
+  z-index:2;
+}
+/* AC Badge */
+.ac-badge{
+  border:2px solid var(--cyan);border-radius:4px;
+  width:56px;height:56px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  box-shadow:var(--glow-cyan);
+}
+.ac-badge .ac-number{
+  font-family:var(--font-heading);font-size:1.6rem;font-weight:700;color:#fff;line-height:1;
+}
+.ac-badge .ac-label{
+  font-size:0.5rem;letter-spacing:0.12em;color:var(--cyan);text-transform:uppercase;
+}
+/* Drift Bar */
+.drift-bar-wrap{
+  background:#111820;border:1px solid var(--border);border-radius:3px;
+  height:22px;position:relative;overflow:hidden;
+}
+.drift-bar-fill{
+  height:100%;border-radius:2px;transition:width 0.6s ease,background 0.4s ease;
+}
+.drift-bar-fill.green{background:var(--green)}
+.drift-bar-fill.amber{background:var(--amber)}
+.drift-bar-fill.magenta{background:var(--magenta);box-shadow:inset 0 0 10px rgba(171,71,188,0.4)}
+.drift-bar-text{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:0.75rem;font-weight:500;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,0.6);
+  z-index:2;
+}
+/* Status Badge */
+.status-badge{
+  font-family:var(--font-heading);font-size:0.85rem;font-weight:700;
+  letter-spacing:0.1em;text-transform:uppercase;
+  padding:6px 14px;border-radius:3px;text-align:center;
+  border:1px solid var(--border);min-width:140px;
+}
+.status-badge.ready{color:var(--green);border-color:var(--green);text-shadow:0 0 6px rgba(102,187,106,0.4)}
+.status-badge.wounded{color:var(--amber);border-color:var(--amber);text-shadow:0 0 6px rgba(255,167,38,0.4)}
+.status-badge.critical{color:var(--red);border-color:var(--red);animation:pulse-badge 1s ease-in-out infinite;text-shadow:0 0 6px rgba(239,83,80,0.4)}
+.status-badge.incap{color:#b71c1c;border-color:#b71c1c;background:rgba(183,28,28,0.1)}
+.status-badge.blank{color:#555;border-color:#333}
+@keyframes pulse-badge{0%,100%{opacity:1}50%{opacity:0.5}}
+
+/* ── SECTION PANELS ── */
+.section-panel{
+  background:var(--panel);border:1px solid var(--border);border-radius:4px;
+  padding:12px 14px;overflow:hidden;
+}
+.section-header{
+  font-family:var(--font-heading);font-weight:700;font-size:0.85rem;
+  letter-spacing:0.12em;text-transform:uppercase;
+  padding-bottom:8px;margin-bottom:10px;
+  border-bottom:1px solid var(--border);
+}
+.section-header.cyan{color:var(--cyan);border-bottom-color:rgba(77,208,225,0.25)}
+.section-header.amber{color:var(--amber);border-bottom-color:rgba(255,167,38,0.25)}
+.section-header.magenta{color:var(--magenta);border-bottom-color:rgba(171,71,188,0.25)}
+
+/* ── MAIN 3-COLUMN ── */
+.main-grid{
+  display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;
+  margin-bottom:12px;
+}
+
+/* ── Combat Profile ── */
+.profile-row{
+  display:flex;justify-content:space-between;align-items:baseline;
+  padding:4px 0;font-size:0.8rem;
+}
+.profile-label{color:#667;text-transform:uppercase;font-size:0.65rem;letter-spacing:0.1em}
+.profile-value{color:#fff;font-weight:500}
+.xp-bar-wrap{
+  background:#111820;border:1px solid var(--border);border-radius:2px;
+  height:10px;position:relative;overflow:hidden;margin-top:4px;
+}
+.xp-bar-fill{
+  height:100%;background:var(--cyan);border-radius:2px;
+  transition:width 0.6s ease;
+}
+.xp-label{font-size:0.6rem;color:#667;margin-top:2px;text-align:right}
+.dice-display{display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap}
+.die{
+  width:22px;height:22px;border-radius:50%;display:flex;
+  align-items:center;justify-content:center;font-size:0.7rem;
+  font-weight:700;border:1.5px solid var(--cyan);
+}
+.die.available{color:var(--cyan);background:rgba(77,208,225,0.1)}
+.die.spent{color:#333;border-color:#333;background:transparent}
+.die-size-label{font-size:0.6rem;color:#667;margin-left:4px}
+.maneuver-list{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.maneuver-item{
+  font-size:0.65rem;padding:3px 8px;border-radius:2px;
+  background:rgba(77,208,225,0.08);border:1px solid rgba(77,208,225,0.2);
+  color:var(--cyan);
+}
+
+/* ── Ability Scores ── */
+.ability-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ability-card{
+  background:rgba(10,14,20,0.6);border:1px solid var(--border);border-radius:4px;
+  padding:8px;text-align:center;position:relative;
+}
+.ability-abbr{
+  font-family:var(--font-heading);font-size:0.7rem;font-weight:700;
+  letter-spacing:0.15em;color:var(--cyan);margin-bottom:2px;
+}
+.ability-score{
+  font-family:var(--font-heading);font-size:1.6rem;font-weight:700;
+  color:#fff;line-height:1;
+}
+.ability-mod{
+  font-size:0.8rem;color:var(--text);margin-top:2px;
+}
+.save-dot{
+  position:absolute;top:6px;right:6px;width:7px;height:7px;
+  border-radius:50%;
+}
+.save-dot.prof{background:var(--green);box-shadow:0 0 4px var(--green)}
+.save-dot.no-prof{background:#333}
+
+/* ── Active Effects ── */
+.effects-section{margin-bottom:12px}
+.effects-sub-header{
+  font-size:0.65rem;letter-spacing:0.1em;text-transform:uppercase;
+  color:#667;margin-bottom:6px;padding-bottom:4px;
+  border-bottom:1px solid rgba(255,255,255,0.04);
+}
+.buff-entry{
+  padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.03);
+  font-size:0.75rem;
+}
+.buff-name{color:var(--green);font-weight:500}
+.buff-effect{display:block;color:var(--text);font-size:0.68rem;margin-top:2px;opacity:0.8}
+.buff-timer{display:block;color:var(--amber);font-size:0.62rem;margin-top:2px}
+.condition-badge{
+  display:inline-block;font-size:0.62rem;padding:2px 8px;border-radius:2px;
+  margin:2px 4px 2px 0;font-weight:500;letter-spacing:0.05em;
+}
+.condition-badge.negative{background:rgba(239,83,80,0.15);color:var(--red);border:1px solid rgba(239,83,80,0.3)}
+.condition-badge.positive{background:rgba(102,187,106,0.15);color:var(--green);border:1px solid rgba(102,187,106,0.3)}
+.exhaustion-track{display:flex;gap:4px;align-items:center;margin-top:6px}
+.exhaustion-square{
+  width:18px;height:18px;border:1.5px solid var(--border);border-radius:2px;
+  transition:background 0.3s ease;
+}
+.exhaustion-square.filled{background:var(--red);border-color:var(--red)}
+.exhaustion-label{
+  font-size:0.68rem;margin-left:8px;font-weight:500;letter-spacing:0.08em;
+}
+.exhaustion-label.rested{color:var(--green)}
+.exhaustion-label.fatigued{color:var(--amber)}
+.exhaustion-label.critical{color:var(--red)}
+.dim-text{color:#445;font-size:0.72rem;font-style:italic}
+
+/* ── BOTTOM 2-COLUMN ── */
+.bottom-grid{
+  display:grid;grid-template-columns:1fr 1fr;gap:12px;
+}
+
+/* ── Inventory ── */
+.inv-list{max-height:220px;overflow-y:auto;padding-right:4px}
+.inv-list::-webkit-scrollbar{width:4px}
+.inv-list::-webkit-scrollbar-track{background:transparent}
+.inv-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.inv-item{
+  font-size:0.75rem;padding:4px 6px;
+  border-bottom:1px solid rgba(255,255,255,0.03);
+  color:var(--text);
+}
+.inv-item:hover{background:rgba(77,208,225,0.04)}
+.currency-line{
+  margin-top:8px;padding-top:8px;border-top:1px solid var(--border);
+  font-size:0.75rem;color:var(--amber);font-weight:500;
+}
+
+/* ── Spacer Skills ── */
+.skill-row{
+  display:grid;grid-template-columns:1fr auto auto;gap:8px;
+  align-items:center;padding:5px 0;
+  border-bottom:1px solid rgba(255,255,255,0.03);
+  font-size:0.75rem;
+}
+.skill-name{color:var(--text)}
+.skill-ability{font-size:0.6rem;color:#445;margin-left:4px}
+.skill-prof{
+  font-size:0.6rem;font-weight:700;letter-spacing:0.08em;
+  text-transform:uppercase;min-width:65px;text-align:right;
+}
+.skill-prof.untrained{color:#445}
+.skill-prof.trained{color:var(--green)}
+.skill-prof.expert{color:var(--cyan)}
+.skill-mod{
+  font-weight:500;min-width:30px;text-align:right;color:#fff;
+}
+
+/* ── FOOTER ── */
+.cs-footer{
+  display:flex;justify-content:space-between;align-items:center;
+  margin-top:1rem;padding-top:0.75rem;border-top:1px solid var(--border);
+  font-size:0.6rem;color:#445;
+}
+.sync-indicator{display:flex;align-items:center;gap:6px}
+.sync-dot{
+  width:6px;height:6px;border-radius:50%;
+  background:var(--green);transition:background 0.3s ease;
+}
+.sync-dot.error{background:var(--red)}
+
+/* ── RESPONSIVE ── */
+@media(max-width:1000px){
+  .main-grid{grid-template-columns:1fr;gap:10px}
+  #charVitals{grid-template-columns:1fr 1fr;gap:10px}
+  .bottom-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- Star field background -->
+<div class="starfield" id="starfield"></div>
+
+<div class="cs-wrapper">
+
+  <!-- ════════════════ HEADER ════════════════ -->
+  <header class="cs-header">
+    <div class="cs-header-left">
+      <div class="cs-title">Personnel File</div>
+      <div class="cs-subtitle">AUBREY Medical / Tactical Readiness</div>
+    </div>
+    <div class="status-cluster">
+      <div class="status-dot"></div>
+      <span class="status-label">Online</span>
+    </div>
+  </header>
+
+  <!-- ════════════════ VITALS BAR ════════════════ -->
+  <!-- DM: UPDATE VITALS — Edit data-current, data-max (HP), data-ac, data-exposure -->
+  <div id="charVitals">
+
+    <!-- HP -->
+    <div class="vital-block">
+      <div class="vital-label">Hit Points</div>
+      <div class="hp-bar-wrap">
+        <div class="hp-bar-fill green" id="hpBarFill" data-current="" data-max="" style="width:0%"></div>
+        <div class="hp-bar-text" id="hpBarText">&mdash; / &mdash; HP</div>
+      </div>
+    </div>
+
+    <!-- AC -->
+    <div class="ac-badge" id="acBadge" data-ac="">
+      <div class="ac-number" id="acNumber">&mdash;</div>
+      <div class="ac-label">AC</div>
+    </div>
+
+    <!-- Drift Exposure -->
+    <div class="vital-block">
+      <div class="vital-label">Drift Exposure</div>
+      <div class="drift-bar-wrap">
+        <div class="drift-bar-fill green" id="driftBarFill" data-exposure="0" style="width:0%"></div>
+        <div class="drift-bar-text" id="driftBarText">DRIFT: 0%</div>
+      </div>
+    </div>
+
+    <!-- Status Badge -->
+    <div class="status-badge blank" id="statusBadge">&mdash;</div>
+
+  </div>
+  <!-- /DM: END VITALS -->
+
+  <!-- ════════════════ MAIN 3-COLUMN GRID ════════════════ -->
+  <div class="main-grid">
+
+    <!-- ──── LEFT: COMBAT PROFILE ──── -->
+    <!-- DM: UPDATE COMBAT — Edit level, XP, superiority dice, fighting style, maneuvers -->
+    <div class="section-panel" id="charCombat">
+      <div class="section-header cyan">Combat Profile</div>
+
+      <div class="profile-row">
+        <span class="profile-label">Class</span>
+        <span class="profile-value" id="classLine">&mdash;</span>
+      </div>
+      <div class="profile-row">
+        <span class="profile-label">Level</span>
+        <span class="profile-value" id="levelLine">&mdash;</span>
+      </div>
+      <div id="xpBlock">
+        <div class="xp-bar-wrap">
+          <div class="xp-bar-fill" id="xpBarFill" data-xp="" data-xp-next="" style="width:0%"></div>
+        </div>
+        <div class="xp-label" id="xpLabel">&mdash; / &mdash; XP</div>
+      </div>
+      <div class="profile-row">
+        <span class="profile-label">Proficiency</span>
+        <span class="profile-value" id="profBonus">&mdash;</span>
+      </div>
+      <div class="profile-row">
+        <span class="profile-label">Initiative</span>
+        <span class="profile-value" id="initiative">&mdash;</span>
+      </div>
+      <div class="profile-row">
+        <span class="profile-label">Fighting Style</span>
+        <span class="profile-value" id="fightingStyle">&mdash;</span>
+      </div>
+
+      <div style="margin-top:10px">
+        <div class="profile-label">Superiority Dice</div>
+        <div class="dice-display" id="superiorityDice" data-available="" data-max="">
+          <span class="dim-text">&mdash;</span>
+        </div>
+      </div>
+
+      <div style="margin-top:10px">
+        <div class="profile-label">Known Maneuvers</div>
+        <div class="maneuver-list" id="maneuverList">
+          <span class="dim-text">&mdash;</span>
+        </div>
+      </div>
+    </div>
+    <!-- /DM: END COMBAT -->
+
+    <!-- ──── CENTER: ABILITY SCORES ──── -->
+    <!-- DM: UPDATE ABILITIES — Edit data-score, data-mod, data-save-prof on each ability -->
+    <div class="section-panel" id="charAbilities">
+      <div class="section-header cyan">Ability Scores</div>
+      <div class="ability-grid">
+
+        <div class="ability-card" data-ability="STR" data-score="" data-mod="" data-save-prof="false">
+          <div class="save-dot no-prof"></div>
+          <div class="ability-abbr">STR</div>
+          <div class="ability-score">&mdash;</div>
+          <div class="ability-mod">(&mdash;)</div>
+        </div>
+
+        <div class="ability-card" data-ability="DEX" data-score="" data-mod="" data-save-prof="false">
+          <div class="save-dot no-prof"></div>
+          <div class="ability-abbr">DEX</div>
+          <div class="ability-score">&mdash;</div>
+          <div class="ability-mod">(&mdash;)</div>
+        </div>
+
+        <div class="ability-card" data-ability="CON" data-score="" data-mod="" data-save-prof="false">
+          <div class="save-dot no-prof"></div>
+          <div class="ability-abbr">CON</div>
+          <div class="ability-score">&mdash;</div>
+          <div class="ability-mod">(&mdash;)</div>
+        </div>
+
+        <div class="ability-card" data-ability="INT" data-score="" data-mod="" data-save-prof="false">
+          <div class="save-dot no-prof"></div>
+          <div class="ability-abbr">INT</div>
+          <div class="ability-score">&mdash;</div>
+          <div class="ability-mod">(&mdash;)</div>
+        </div>
+
+        <div class="ability-card" data-ability="WIS" data-score="" data-mod="" data-save-prof="false">
+          <div class="save-dot no-prof"></div>
+          <div class="ability-abbr">WIS</div>
+          <div class="ability-score">&mdash;</div>
+          <div class="ability-mod">(&mdash;)</div>
+        </div>
+
+        <div class="ability-card" data-ability="CHA" data-score="" data-mod="" data-save-prof="false">
+          <div class="save-dot no-prof"></div>
+          <div class="ability-abbr">CHA</div>
+          <div class="ability-score">&mdash;</div>
+          <div class="ability-mod">(&mdash;)</div>
+        </div>
+
+      </div>
+    </div>
+    <!-- /DM: END ABILITIES -->
+
+    <!-- ──── RIGHT: ACTIVE EFFECTS ──── -->
+    <!-- DM: UPDATE EFFECTS — Add/remove buff entries, conditions, exhaustion level -->
+    <div class="section-panel" id="charEffects">
+      <div class="section-header amber">Active Effects</div>
+
+      <div class="effects-section">
+        <div class="effects-sub-header">Active Buffs</div>
+        <div id="buffList">
+          <div class="dim-text">No active buffs</div>
+        </div>
+      </div>
+
+      <div class="effects-section">
+        <div class="effects-sub-header">Conditions</div>
+        <div id="conditionList">
+          <div class="dim-text">No conditions</div>
+        </div>
+      </div>
+
+      <div class="effects-section">
+        <div class="effects-sub-header">Exhaustion</div>
+        <div class="exhaustion-track" id="exhaustionTrack" data-level="0">
+          <div class="exhaustion-square" data-idx="1"></div>
+          <div class="exhaustion-square" data-idx="2"></div>
+          <div class="exhaustion-square" data-idx="3"></div>
+          <div class="exhaustion-square" data-idx="4"></div>
+          <div class="exhaustion-square" data-idx="5"></div>
+          <span class="exhaustion-label rested" id="exhaustionLabel">RESTED</span>
+        </div>
+      </div>
+    </div>
+    <!-- /DM: END EFFECTS -->
+
+  </div><!-- /main-grid -->
+
+  <!-- ════════════════ BOTTOM 2-COLUMN ════════════════ -->
+  <div class="bottom-grid">
+
+    <!-- ──── INVENTORY ──── -->
+    <!-- DM: UPDATE INVENTORY — Add/remove inv-item divs, update currency -->
+    <div class="section-panel" id="charInventory">
+      <div class="section-header cyan">Inventory</div>
+      <div class="inv-list" id="invList">
+        <div class="dim-text">(discovered during play)</div>
+      </div>
+      <div class="currency-line" id="currencyLine">CSC: &mdash;</div>
+    </div>
+    <!-- /DM: END INVENTORY -->
+
+    <!-- ──── SPACER SKILLS ──── -->
+    <!-- DM: UPDATE SKILLS — Edit data-prof and data-mod on each skill -->
+    <div class="section-panel" id="charSkills">
+      <div class="section-header magenta">Spacer Skills</div>
+
+      <div class="skill-row" data-skill="astrogation" data-prof="" data-mod="">
+        <span><span class="skill-name">Astrogation</span><span class="skill-ability">(INT)</span></span>
+        <span class="skill-prof untrained" id="skillProfAstrogation">&mdash;</span>
+        <span class="skill-mod" id="skillModAstrogation">&mdash;</span>
+      </div>
+
+      <div class="skill-row" data-skill="engineering" data-prof="" data-mod="">
+        <span><span class="skill-name">Engineering</span><span class="skill-ability">(INT)</span></span>
+        <span class="skill-prof untrained" id="skillProfEngineering">&mdash;</span>
+        <span class="skill-mod" id="skillModEngineering">&mdash;</span>
+      </div>
+
+      <div class="skill-row" data-skill="xenobiology" data-prof="" data-mod="">
+        <span><span class="skill-name">Xenobiology</span><span class="skill-ability">(INT/WIS)</span></span>
+        <span class="skill-prof untrained" id="skillProfXenobiology">&mdash;</span>
+        <span class="skill-mod" id="skillModXenobiology">&mdash;</span>
+      </div>
+
+      <div class="skill-row" data-skill="zerog" data-prof="" data-mod="">
+        <span><span class="skill-name">Zero-G Combat</span><span class="skill-ability">(DEX/STR)</span></span>
+        <span class="skill-prof untrained" id="skillProfZerog">&mdash;</span>
+        <span class="skill-mod" id="skillModZerog">&mdash;</span>
+      </div>
+
+      <div class="skill-row" data-skill="sigint" data-prof="" data-mod="">
+        <span><span class="skill-name">Signals Intelligence</span><span class="skill-ability">(INT/WIS)</span></span>
+        <span class="skill-prof untrained" id="skillProfSigint">&mdash;</span>
+        <span class="skill-mod" id="skillModSigint">&mdash;</span>
+      </div>
+
+      <div class="skill-row" data-skill="command" data-prof="" data-mod="">
+        <span><span class="skill-name">Command</span><span class="skill-ability">(CHA/WIS)</span></span>
+        <span class="skill-prof untrained" id="skillProfCommand">&mdash;</span>
+        <span class="skill-mod" id="skillModCommand">&mdash;</span>
+      </div>
+
+    </div>
+    <!-- /DM: END SKILLS -->
+
+  </div><!-- /bottom-grid -->
+
+  <!-- ════════════════ FOOTER ════════════════ -->
+  <footer class="cs-footer">
+    <span>AUBREY PERSONNEL SYSTEMS v3.1.7</span>
+    <div class="sync-indicator">
+      <div class="sync-dot" id="syncDot"></div>
+      <span id="syncLabel">Synced</span>
+    </div>
+  </footer>
+
+</div><!-- /cs-wrapper -->
+
+<script>
+(function(){
+  'use strict';
+
+  // ── STAR FIELD GENERATION ──
+  var sf = document.getElementById('starfield');
+  for(var i=0;i<120;i++){
+    var s = document.createElement('div');
+    s.className = 'star';
+    var size = Math.random()*2+0.5;
+    s.style.width = size+'px';
+    s.style.height = size+'px';
+    s.style.left = Math.random()*100+'%';
+    s.style.top = Math.random()*100+'%';
+    s.style.setProperty('--dur',(3+Math.random()*5)+'s');
+    s.style.setProperty('--o1',(0.1+Math.random()*0.3).toFixed(2));
+    s.style.setProperty('--o2',(0.5+Math.random()*0.5).toFixed(2));
+    sf.appendChild(s);
+  }
+
+  // ── ELEMENT REFS ──
+  var hpFill = document.getElementById('hpBarFill');
+  var hpText = document.getElementById('hpBarText');
+  var acNum  = document.getElementById('acNumber');
+  var acBadge= document.getElementById('acBadge');
+  var driftFill = document.getElementById('driftBarFill');
+  var driftText = document.getElementById('driftBarText');
+  var statusBadge = document.getElementById('statusBadge');
+  var superDice = document.getElementById('superiorityDice');
+  var exhTrack = document.getElementById('exhaustionTrack');
+  var exhLabel = document.getElementById('exhaustionLabel');
+  var syncDot  = document.getElementById('syncDot');
+  var syncLabel= document.getElementById('syncLabel');
+
+  // ── RECALC FUNCTIONS ──
+
+  function recalcHP(){
+    var cur = parseInt(hpFill.dataset.current);
+    var max = parseInt(hpFill.dataset.max);
+    if(isNaN(cur)||isNaN(max)||max<=0){
+      hpFill.style.width='0%';
+      hpFill.className='hp-bar-fill green';
+      hpText.textContent='\u2014 / \u2014 HP';
+      statusBadge.textContent='\u2014';
+      statusBadge.className='status-badge blank';
+      return;
+    }
+    var pct = Math.max(0,Math.min(100,Math.round(cur/max*100)));
+    hpFill.style.width=pct+'%';
+    hpText.textContent=cur+' / '+max+' HP';
+
+    var cls='green',sBadge='COMBAT READY',sCls='ready';
+    if(cur<=0){cls='critical';sBadge='INCAPACITATED';sCls='incap'}
+    else if(pct<25){cls='critical';sBadge='CRITICAL';sCls='critical'}
+    else if(pct<50){cls='red';sBadge='CRITICAL';sCls='critical'}
+    else if(pct<75){cls='amber';sBadge='WOUNDED';sCls='wounded'}
+
+    hpFill.className='hp-bar-fill '+cls;
+    statusBadge.textContent=sBadge;
+    statusBadge.className='status-badge '+sCls;
+  }
+
+  function recalcAC(){
+    var ac=acBadge.dataset.ac;
+    acNum.textContent=(ac&&ac!=='')?ac:'\u2014';
+  }
+
+  function recalcDrift(){
+    var exp=parseInt(driftFill.dataset.exposure);
+    if(isNaN(exp))exp=0;
+    var pct=Math.max(0,Math.min(100,exp));
+    driftFill.style.width=pct+'%';
+    driftText.textContent='DRIFT: '+pct+'%';
+
+    var cls='green';
+    if(pct>25) cls='magenta';
+    else if(pct>15) cls='amber';
+    driftFill.className='drift-bar-fill '+cls;
+  }
+
+  function recalcAbilities(){
+    var cards=document.querySelectorAll('.ability-card');
+    cards.forEach(function(c){
+      var sc=c.dataset.score;
+      var mod=c.dataset.mod;
+      var prof=c.dataset.saveProf==='true';
+      c.querySelector('.ability-score').textContent=(sc&&sc!=='')?sc:'\u2014';
+      c.querySelector('.ability-mod').textContent=(mod&&mod!=='')?'('+mod+')':'(\u2014)';
+      var dot=c.querySelector('.save-dot');
+      dot.className='save-dot '+(prof?'prof':'no-prof');
+    });
+  }
+
+  function recalcDice(){
+    var avail=parseInt(superDice.dataset.available);
+    var max=parseInt(superDice.dataset.max);
+    if(isNaN(avail)||isNaN(max)||max<=0){
+      superDice.innerHTML='<span class="dim-text">\u2014</span>';
+      return;
+    }
+    var html='';
+    for(var i=0;i<max;i++){
+      html+='<div class="die '+(i<avail?'available':'spent')+'">'+(i<avail?'\u25CF':'\u25CB')+'</div>';
+    }
+    html+='<span class="die-size-label">d8</span>';
+    superDice.innerHTML=html;
+  }
+
+  function recalcExhaustion(){
+    var lvl=parseInt(exhTrack.dataset.level);
+    if(isNaN(lvl))lvl=0;
+    lvl=Math.max(0,Math.min(5,lvl));
+    var squares=exhTrack.querySelectorAll('.exhaustion-square');
+    squares.forEach(function(sq){
+      var idx=parseInt(sq.dataset.idx);
+      sq.className='exhaustion-square'+(idx<=lvl?' filled':'');
+    });
+    if(lvl===0){
+      exhLabel.textContent='RESTED';
+      exhLabel.className='exhaustion-label rested';
+    }else if(lvl<=2){
+      exhLabel.textContent='LEVEL '+lvl;
+      exhLabel.className='exhaustion-label fatigued';
+    }else{
+      exhLabel.textContent='LEVEL '+lvl;
+      exhLabel.className='exhaustion-label critical';
+    }
+  }
+
+  function recalcSkills(){
+    var rows=document.querySelectorAll('.skill-row');
+    rows.forEach(function(r){
+      var prof=r.dataset.prof||'';
+      var mod=r.dataset.mod||'';
+      var skill=r.dataset.skill;
+      var profEl=document.getElementById('skillProf'+capitalize(skill));
+      var modEl=document.getElementById('skillMod'+capitalize(skill));
+      if(!profEl||!modEl)return;
+
+      if(prof==='expert'){
+        profEl.textContent='EXPERT';profEl.className='skill-prof expert';
+      }else if(prof==='trained'){
+        profEl.textContent='TRAINED';profEl.className='skill-prof trained';
+      }else{
+        profEl.textContent='\u2014';profEl.className='skill-prof untrained';
+      }
+      modEl.textContent=(mod&&mod!=='')?mod:'\u2014';
+    });
+  }
+
+  function capitalize(s){
+    if(s==='zerog')return 'Zerog';
+    if(s==='sigint')return 'Sigint';
+    return s.charAt(0).toUpperCase()+s.slice(1);
+  }
+
+  function recalcAll(){
+    recalcHP();
+    recalcAC();
+    recalcDrift();
+    recalcAbilities();
+    recalcDice();
+    recalcExhaustion();
+    recalcSkills();
+  }
+
+  // ── SYNC ──
+  var syncInterval=30000;
+  var syncBackoff=1;
+  var syncTimer;
+
+  function syncSheet(){
+    var xhr=new XMLHttpRequest();
+    xhr.open('GET',window.location.href+'?t='+Date.now(),true);
+    xhr.timeout=10000;
+    xhr.onload=function(){
+      if(xhr.status===200){
+        syncBackoff=1;
+        syncDot.classList.remove('error');
+        syncLabel.textContent='Synced';
+
+        var parser=new DOMParser();
+        var doc=parser.parseFromString(xhr.responseText,'text/html');
+
+        // Sync vitals
+        var newHP=doc.querySelector('#hpBarFill');
+        if(newHP){
+          hpFill.dataset.current=newHP.dataset.current;
+          hpFill.dataset.max=newHP.dataset.max;
+        }
+        var newAC=doc.querySelector('#acBadge');
+        if(newAC) acBadge.dataset.ac=newAC.dataset.ac;
+
+        var newDrift=doc.querySelector('#driftBarFill');
+        if(newDrift) driftFill.dataset.exposure=newDrift.dataset.exposure;
+
+        // Sync combat profile
+        var ids=['classLine','levelLine','profBonus','initiative','fightingStyle'];
+        ids.forEach(function(id){
+          var el=doc.getElementById(id);
+          if(el) document.getElementById(id).textContent=el.textContent;
+        });
+        var newXP=doc.querySelector('#xpBarFill');
+        if(newXP){
+          document.getElementById('xpBarFill').dataset.xp=newXP.dataset.xp;
+          document.getElementById('xpBarFill').dataset.xpNext=newXP.dataset.xpNext;
+          var xp=parseInt(newXP.dataset.xp),xpN=parseInt(newXP.dataset.xpNext);
+          if(!isNaN(xp)&&!isNaN(xpN)&&xpN>0){
+            document.getElementById('xpBarFill').style.width=Math.round(xp/xpN*100)+'%';
+            document.getElementById('xpLabel').textContent=xp+' / '+xpN+' XP';
+          }
+        }
+        var newDice=doc.querySelector('#superiorityDice');
+        if(newDice){
+          superDice.dataset.available=newDice.dataset.available;
+          superDice.dataset.max=newDice.dataset.max;
+        }
+        var newManeuvers=doc.querySelector('#maneuverList');
+        if(newManeuvers) document.getElementById('maneuverList').innerHTML=newManeuvers.innerHTML;
+
+        // Sync abilities
+        var newCards=doc.querySelectorAll('.ability-card');
+        var oldCards=document.querySelectorAll('.ability-card');
+        if(newCards.length===oldCards.length){
+          newCards.forEach(function(nc,i){
+            var oc=oldCards[i];
+            oc.dataset.score=nc.dataset.score;
+            oc.dataset.mod=nc.dataset.mod;
+            oc.dataset.saveProf=nc.dataset.saveProf;
+          });
+        }
+
+        // Sync effects
+        var newBuffs=doc.querySelector('#buffList');
+        if(newBuffs) document.getElementById('buffList').innerHTML=newBuffs.innerHTML;
+        var newConds=doc.querySelector('#conditionList');
+        if(newConds) document.getElementById('conditionList').innerHTML=newConds.innerHTML;
+        var newExh=doc.querySelector('#exhaustionTrack');
+        if(newExh) exhTrack.dataset.level=newExh.dataset.level;
+
+        // Sync inventory
+        var newInv=doc.querySelector('#invList');
+        if(newInv) document.getElementById('invList').innerHTML=newInv.innerHTML;
+        var newCurr=doc.querySelector('#currencyLine');
+        if(newCurr) document.getElementById('currencyLine').textContent=newCurr.textContent;
+
+        // Sync skills
+        var newSkills=doc.querySelectorAll('#charSkills .skill-row');
+        var oldSkills=document.querySelectorAll('#charSkills .skill-row');
+        if(newSkills.length===oldSkills.length){
+          newSkills.forEach(function(ns,i){
+            oldSkills[i].dataset.prof=ns.dataset.prof;
+            oldSkills[i].dataset.mod=ns.dataset.mod;
+          });
+        }
+
+        recalcAll();
+      }
+    };
+    xhr.onerror=xhr.ontimeout=function(){
+      syncDot.classList.add('error');
+      syncLabel.textContent='Offline';
+      syncBackoff=Math.min(syncBackoff*2,8);
+    };
+    xhr.send();
+    clearTimeout(syncTimer);
+    syncTimer=setTimeout(syncSheet,syncInterval*syncBackoff);
+  }
+
+  // ── INIT ──
+  recalcAll();
+  syncTimer=setTimeout(syncSheet,syncInterval);
+
+})();
+</script>
+
+</body>
+</html>

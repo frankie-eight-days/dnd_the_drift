@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SENSORS — Aubrey Analysis Suite</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --cyan:#4dd0e1;--magenta:#ab47bc;--amber:#ffa726;
+  --red:#ef5350;--green:#66bb6a;--bg:#0a0e14;
+  --panel:#0d1117;--border:#1a2332;--text:#b0b8c8;
+  --glow-cyan:0 0 8px #4dd0e188,0 0 20px #4dd0e144;
+  --glow-magenta:0 0 8px #ab47bc88,0 0 20px #ab47bc44;
+  --font-heading:'Rajdhani',sans-serif;
+  --font-body:'IBM Plex Mono',monospace;
+  --phosphor:#33ff33;--phosphor-dim:#1a8a1a;--phosphor-dark:#0a3a0a;
+  --phosphor-bg:#050f05;
+  --glow-phosphor:0 0 8px #33ff3388,0 0 20px #33ff3344;
+  --glow-phosphor-strong:0 0 12px #33ff33aa,0 0 30px #33ff3366,0 0 60px #33ff3322;
+}
+html{font-size:16px;scroll-behavior:smooth}
+body{
+  font-family:var(--font-body);color:var(--text);
+  background:var(--bg);min-height:100vh;overflow-x:hidden;
+  line-height:1.6;
+}
+
+/* SCANLINES */
+body::before{
+  content:'';position:fixed;inset:0;z-index:9999;pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);
+}
+body::after{
+  content:'';position:fixed;inset:0;z-index:9998;pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,0.35) 100%);
+}
+
+/* STAR FIELD */
+.star-field{position:fixed;inset:0;z-index:-1;overflow:hidden;opacity:0.08}
+.star-field span{position:absolute;display:block;border-radius:50%;animation:star-drift linear infinite}
+@keyframes star-drift{0%{transform:translateX(0);opacity:0.5}50%{opacity:1}100%{transform:translateX(-25px);opacity:0.3}}
+
+/* LAYOUT */
+.page-wrapper{max-width:1100px;margin:0 auto;padding:1.2rem 1.5rem 3rem;position:relative;z-index:1}
+
+/* HEADER */
+.header{text-align:center;padding:1.5rem 0 1rem;position:relative}
+.title{
+  font-family:var(--font-heading);font-weight:900;
+  font-size:clamp(2rem,5vw,3.2rem);letter-spacing:0.12em;
+  color:#fff;position:relative;display:inline-block;
+  text-shadow:var(--glow-phosphor-strong);
+}
+.title::before,.title::after{
+  content:attr(data-title);position:absolute;top:0;left:0;right:0;
+  overflow:hidden;background:var(--bg);
+}
+.title::before{color:var(--phosphor);z-index:-1;animation:glitch-1 3s infinite linear alternate-reverse}
+.title::after{color:var(--magenta);z-index:-2;animation:glitch-2 2s infinite linear alternate-reverse}
+@keyframes glitch-1{0%,97%{clip-path:inset(0 0 0 0);transform:translate(0)}98%{clip-path:inset(15% 0 50% 0);transform:translate(-2px,0)}99%,100%{clip-path:inset(0 0 0 0);transform:translate(0)}}
+@keyframes glitch-2{0%,98%{clip-path:inset(0 0 0 0);transform:translate(0)}99%{clip-path:inset(40% 0 20% 0);transform:translate(2px,0)}100%{clip-path:inset(0 0 0 0);transform:translate(0)}}
+.subtitle{
+  font-family:var(--font-body);color:var(--phosphor);
+  font-size:0.85rem;letter-spacing:0.3em;margin-top:0.3rem;opacity:0.6;
+}
+
+/* MAIN GRID */
+.main-grid{
+  display:grid;
+  grid-template-columns:350px 1fr;
+  grid-template-rows:auto auto;
+  gap:1rem;
+  margin-top:1rem;
+}
+@media(max-width:800px){
+  .main-grid{grid-template-columns:1fr;justify-items:center}
+}
+
+/* PANEL BASE */
+.panel{
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:4px;overflow:hidden;
+}
+.panel-header{
+  font-family:var(--font-heading);font-weight:600;font-size:0.85rem;
+  letter-spacing:0.15em;color:var(--phosphor);
+  padding:0.5rem 0.8rem;border-bottom:1px solid var(--border);
+  background:rgba(51,255,51,0.03);text-transform:uppercase;
+}
+.panel-body{padding:0.6rem 0.8rem}
+
+/* ========== SENSOR SWEEP ========== */
+.sweep-container{
+  grid-row:1/3;
+  display:flex;flex-direction:column;align-items:center;
+}
+.sweep-display{
+  position:relative;width:340px;height:340px;
+  border-radius:50%;
+  background:radial-gradient(circle,var(--phosphor-bg) 0%,#020802 100%);
+  border:2px solid var(--phosphor-dim);
+  box-shadow:var(--glow-phosphor),inset 0 0 40px rgba(51,255,51,0.05);
+  overflow:hidden;
+}
+
+/* Range rings */
+.sweep-display::before{
+  content:'';position:absolute;inset:0;border-radius:50%;
+  background:
+    radial-gradient(circle,transparent 18%,var(--phosphor-dim) 18.5%,transparent 19%),
+    radial-gradient(circle,transparent 36%,var(--phosphor-dim) 36.5%,transparent 37%),
+    radial-gradient(circle,transparent 54%,var(--phosphor-dim) 54.5%,transparent 55%),
+    radial-gradient(circle,transparent 72%,var(--phosphor-dim) 72.5%,transparent 73%),
+    radial-gradient(circle,transparent 90%,var(--phosphor-dim) 90.5%,transparent 91%);
+  opacity:0.35;
+}
+
+/* Crosshairs */
+.sweep-crosshair-h,.sweep-crosshair-v{position:absolute;background:var(--phosphor-dim);opacity:0.2}
+.sweep-crosshair-h{width:100%;height:1px;top:50%;left:0}
+.sweep-crosshair-v{height:100%;width:1px;left:50%;top:0}
+
+/* Sweep line */
+.sweep-line{
+  position:absolute;top:0;left:0;width:100%;height:100%;
+  border-radius:50%;
+  background:conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 340deg,
+    rgba(51,255,51,0.0) 340deg,
+    rgba(51,255,51,0.02) 345deg,
+    rgba(51,255,51,0.06) 350deg,
+    rgba(51,255,51,0.15) 355deg,
+    rgba(51,255,51,0.35) 358deg,
+    var(--phosphor) 360deg
+  );
+  animation:sweep-rotate 6s linear infinite;
+}
+@keyframes sweep-rotate{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+
+/* Center dot */
+.sweep-center{
+  position:absolute;top:50%;left:50%;width:6px;height:6px;
+  margin:-3px 0 0 -3px;border-radius:50%;
+  background:var(--phosphor);box-shadow:var(--glow-phosphor);z-index:5;
+}
+
+/* Drift transit label */
+.drift-label{
+  display:none;
+  position:absolute;top:12px;left:50%;transform:translateX(-50%);
+  font-family:var(--font-heading);font-weight:700;font-size:0.8rem;
+  letter-spacing:0.2em;color:var(--magenta);z-index:10;
+  text-shadow:var(--glow-magenta);animation:drift-pulse 1.5s ease-in-out infinite;
+}
+@keyframes drift-pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+
+/* Sweep dots (contacts on radar) */
+.sweep-dots{position:absolute;inset:0;z-index:4}
+.sweep-dot{
+  position:absolute;z-index:4;
+  transition:opacity 0.3s;
+}
+/* Ship — triangle */
+.sweep-dot.contact-ship{
+  width:0;height:0;
+  border-left:5px solid transparent;border-right:5px solid transparent;
+  border-bottom:10px solid var(--green);
+  filter:drop-shadow(0 0 4px rgba(102,187,106,0.6));
+}
+/* Station — square */
+.sweep-dot.contact-station{
+  width:10px;height:10px;background:var(--cyan);
+  box-shadow:0 0 6px rgba(77,208,225,0.6);
+}
+/* Debris — small dot */
+.sweep-dot.contact-debris{
+  width:5px;height:5px;border-radius:50%;background:var(--amber);
+  box-shadow:0 0 4px rgba(255,167,38,0.5);
+}
+/* Anomaly — diamond, pulsing magenta */
+.sweep-dot.contact-anomaly{
+  width:10px;height:10px;background:var(--magenta);
+  transform:rotate(45deg);
+  box-shadow:var(--glow-magenta);
+  animation:anomaly-pulse 2s ease-in-out infinite;
+}
+@keyframes anomaly-pulse{0%,100%{opacity:1;box-shadow:var(--glow-magenta)}50%{opacity:0.5;box-shadow:0 0 15px #ab47bccc,0 0 30px #ab47bc66}}
+/* Unknown — circle, blinking */
+.sweep-dot.contact-unknown{
+  width:8px;height:8px;border-radius:50%;
+  background:var(--amber);border:1px solid var(--red);
+  animation:unknown-blink 1s steps(1) infinite;
+}
+@keyframes unknown-blink{0%,50%{opacity:1}51%,100%{opacity:0.2}}
+/* Builder — hexagon, magenta glow */
+.sweep-dot.contact-builder{
+  width:12px;height:12px;
+  background:var(--magenta);
+  clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  box-shadow:var(--glow-magenta);
+  animation:builder-glow 3s ease-in-out infinite;
+}
+@keyframes builder-glow{0%,100%{filter:brightness(1) drop-shadow(0 0 6px #ab47bc88)}50%{filter:brightness(1.4) drop-shadow(0 0 12px #ab47bccc)}}
+
+/* Contact ping flash */
+.sweep-dot.ping{animation:contact-ping 0.6s ease-out}
+@keyframes contact-ping{0%{filter:brightness(3)}100%{filter:brightness(1)}}
+
+/* ========== SCAN ACTIVE INDICATOR ========== */
+.scan-active-indicator{
+  display:flex;align-items:center;gap:8px;
+  font-size:10px;letter-spacing:2px;
+  color:rgba(51,255,51,0.4);text-transform:uppercase;
+  padding:8px;
+}
+.scan-active-indicator.hidden{display:none}
+.scan-dot{
+  width:6px;height:6px;border-radius:50%;
+  background:rgba(51,255,51,0.5);
+  animation:scan-pulse 2s ease-in-out infinite;
+}
+@keyframes scan-pulse{
+  0%,100%{opacity:0.3;box-shadow:none}
+  50%{opacity:1;box-shadow:0 0 6px rgba(51,255,51,0.5)}
+}
+
+/* ========== DETECTED OBJECTS TABLE ========== */
+.contacts-panel{min-height:200px}
+.contacts-table{width:100%;font-size:0.72rem}
+.contacts-table-header{
+  display:grid;grid-template-columns:50px 1fr 70px 60px 80px;
+  gap:4px;padding:0.3rem 0.4rem;
+  color:var(--phosphor);opacity:0.6;font-size:0.65rem;
+  letter-spacing:0.1em;border-bottom:1px solid var(--border);
+  font-family:var(--font-heading);font-weight:600;
+}
+.contacts-list{max-height:220px;overflow-y:auto}
+.contacts-list::-webkit-scrollbar{width:4px}
+.contacts-list::-webkit-scrollbar-track{background:var(--bg)}
+.contacts-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.contact-row{
+  display:grid;grid-template-columns:50px 1fr 70px 60px 80px;
+  gap:4px;padding:0.35rem 0.4rem;
+  border-bottom:1px solid rgba(26,35,50,0.5);
+  cursor:pointer;transition:background 0.2s;font-size:0.72rem;
+}
+.contact-row:hover{background:rgba(51,255,51,0.04)}
+.contact-row.selected{background:rgba(77,208,225,0.08);border-left:2px solid var(--cyan)}
+.contact-id{color:var(--phosphor);font-weight:500}
+.contact-class{text-transform:uppercase;letter-spacing:0.05em}
+.contact-class[data-type="anomaly"]{color:var(--magenta)}
+.contact-class[data-type="builder"]{color:var(--magenta)}
+.contact-class[data-type="unknown"]{color:var(--amber)}
+.contact-class[data-type="station"]{color:var(--cyan)}
+.contact-class[data-type="ship"]{color:var(--green)}
+.contact-class[data-type="debris"]{color:var(--amber);opacity:0.7}
+.contact-range{color:var(--text);opacity:0.8}
+.contact-bearing{color:var(--text);opacity:0.8}
+.contact-status{font-size:0.65rem;letter-spacing:0.05em}
+.contact-status.status-active{color:var(--green)}
+.contact-status.status-drifting{color:var(--amber)}
+.contact-status.status-hostile{color:var(--red)}
+.contact-status.status-unknown{color:var(--amber);animation:unknown-blink 1.5s steps(1) infinite}
+
+/* ========== DETAIL PANEL ========== */
+.detail-panel{min-height:180px}
+.detail-body{font-size:0.78rem}
+.detail-empty{color:var(--text);opacity:0.4;font-style:italic;padding:1rem;text-align:center}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:0.4rem 1rem}
+.detail-field{margin-bottom:0.3rem}
+.detail-label{
+  font-size:0.6rem;letter-spacing:0.1em;color:var(--phosphor);
+  opacity:0.6;text-transform:uppercase;font-family:var(--font-heading);font-weight:600;
+}
+.detail-value{color:var(--text);font-size:0.78rem;line-height:1.4}
+.detail-readings{
+  grid-column:1/-1;margin-top:0.4rem;padding-top:0.4rem;
+  border-top:1px solid var(--border);
+}
+.detail-readings .detail-value{
+  white-space:pre-wrap;color:var(--phosphor);opacity:0.8;
+  font-size:0.72rem;line-height:1.5;
+}
+.detail-notes{
+  grid-column:1/-1;margin-top:0.3rem;padding-top:0.3rem;
+  border-top:1px solid var(--border);
+}
+.detail-notes .detail-value{opacity:0.7;font-size:0.72rem}
+
+/* ========== DRIFT READINGS BAR ========== */
+.drift-bar{
+  margin-top:1rem;
+  display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem;
+  align-items:center;
+}
+@media(max-width:800px){.drift-bar{grid-template-columns:1fr}}
+.drift-section{display:flex;flex-direction:column;gap:0.3rem}
+.drift-section-label{
+  font-family:var(--font-heading);font-weight:600;font-size:0.7rem;
+  letter-spacing:0.12em;color:var(--phosphor);opacity:0.6;text-transform:uppercase;
+}
+.anomaly-meter{
+  height:18px;background:var(--bg);border:1px solid var(--border);
+  border-radius:2px;overflow:hidden;position:relative;
+}
+.anomaly-fill{
+  height:100%;width:0%;transition:width 0.8s ease;
+  background:var(--green);
+  box-shadow:inset 0 0 8px rgba(102,187,106,0.3);
+}
+.anomaly-fill.level-low{background:var(--green)}
+.anomaly-fill.level-mid{background:var(--amber);box-shadow:inset 0 0 8px rgba(255,167,38,0.4)}
+.anomaly-fill.level-high{background:var(--magenta);box-shadow:inset 0 0 12px rgba(171,71,188,0.5)}
+.anomaly-pct{
+  position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  font-size:0.6rem;color:#fff;opacity:0.8;font-weight:500;
+}
+.drift-exposure-text{font-size:0.72rem;color:var(--text);opacity:0.7}
+.drift-warning{
+  display:none;
+  font-family:var(--font-heading);font-weight:700;font-size:0.75rem;
+  letter-spacing:0.1em;color:var(--red);
+  animation:warning-flash 1s steps(1) infinite;
+}
+@keyframes warning-flash{0%,50%{opacity:1}51%,100%{opacity:0.2}}
+
+/* ========== COLLAPSIBLE SECTIONS ========== */
+.collapsible-area{margin-top:1.2rem}
+.collapsible{border-bottom:1px solid var(--border)}
+.collapsible:last-child{border-bottom:none}
+.collapsible-toggle{
+  width:100%;background:none;border:none;color:var(--text);
+  font-family:var(--font-heading);font-weight:600;font-size:0.85rem;
+  letter-spacing:0.1em;text-transform:uppercase;
+  padding:0.7rem 0.8rem;cursor:pointer;display:flex;align-items:center;gap:0.5rem;
+  transition:background 0.2s;text-align:left;
+}
+.collapsible-toggle:hover{background:rgba(51,255,51,0.04)}
+.collapsible-toggle .arrow{
+  font-size:0.6rem;transition:transform 0.3s;color:var(--phosphor);
+}
+.collapsible.open .arrow{transform:rotate(90deg)}
+.collapsible-content{max-height:0;overflow:hidden;transition:max-height 0.3s ease}
+.collapsible.open .collapsible-content{max-height:500px}
+.collapsible-inner{
+  padding:0.6rem 0.8rem;font-size:0.75rem;line-height:1.6;
+  color:var(--text);opacity:0.8;
+  max-height:250px;overflow-y:auto;
+}
+.collapsible-inner::-webkit-scrollbar{width:4px}
+.collapsible-inner::-webkit-scrollbar-track{background:var(--bg)}
+.collapsible-inner::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.collapsible-inner p{margin-bottom:0.5rem}
+.collapsible-inner .empty-note{color:var(--text);opacity:0.35;font-style:italic}
+
+/* ========== FOOTER ========== */
+.footer{
+  text-align:center;margin-top:2rem;padding:0.8rem;
+  font-size:0.6rem;letter-spacing:0.15em;color:var(--text);opacity:0.3;
+  border-top:1px solid var(--border);
+}
+
+/* ========== DRIFT ACTIVE MODE ========== */
+body.drift-active .sweep-line{
+  background:conic-gradient(
+    from 0deg,
+    transparent 0deg,transparent 340deg,
+    rgba(171,71,188,0.0) 340deg,
+    rgba(171,71,188,0.02) 345deg,
+    rgba(171,71,188,0.06) 350deg,
+    rgba(171,71,188,0.15) 355deg,
+    rgba(171,71,188,0.35) 358deg,
+    var(--magenta) 360deg
+  );
+}
+body.drift-active .sweep-display{
+  border-color:var(--magenta);
+  box-shadow:var(--glow-magenta),inset 0 0 40px rgba(171,71,188,0.06);
+  background:radial-gradient(circle,#0f050f 0%,#080210 100%);
+}
+body.drift-active .sweep-display::before{
+  background:
+    radial-gradient(circle,transparent 18%,#6a1b6a44 18.5%,transparent 19%),
+    radial-gradient(circle,transparent 36%,#6a1b6a44 36.5%,transparent 37%),
+    radial-gradient(circle,transparent 54%,#6a1b6a44 54.5%,transparent 55%),
+    radial-gradient(circle,transparent 72%,#6a1b6a44 72.5%,transparent 73%),
+    radial-gradient(circle,transparent 90%,#6a1b6a44 90.5%,transparent 91%);
+}
+body.drift-active .sweep-crosshair-h,
+body.drift-active .sweep-crosshair-v{background:#6a1b6a}
+body.drift-active .sweep-center{background:var(--magenta);box-shadow:var(--glow-magenta)}
+body.drift-active .drift-label{display:block}
+body.drift-active .drift-readings-panel{border-color:var(--magenta);box-shadow:var(--glow-magenta)}
+body.drift-active .panel-header{color:var(--magenta);background:rgba(171,71,188,0.04)}
+body.drift-active .star-field span{background:var(--magenta)!important}
+
+/* Drift anomaly dots (randomly spawned in drift mode) */
+.drift-anomaly-dot{
+  position:absolute;width:4px;height:4px;border-radius:50%;
+  background:var(--magenta);opacity:0;z-index:3;
+  animation:drift-dot-flash 2s ease-in-out forwards;
+}
+@keyframes drift-dot-flash{
+  0%{opacity:0;transform:scale(0.5)}
+  30%{opacity:0.8;transform:scale(1.2)}
+  100%{opacity:0;transform:scale(0.3)}
+}
+</style>
+</head>
+<body>
+
+<!-- STAR FIELD -->
+<div class="star-field" id="starField"></div>
+
+<div class="page-wrapper">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="title" data-title="SENSORS">SENSORS</div>
+    <div class="subtitle">AUBREY ANALYSIS SUITE</div>
+  </div>
+
+  <!-- MAIN GRID -->
+  <div class="main-grid">
+
+    <!-- LEFT: SENSOR SWEEP -->
+    <div class="sweep-container panel">
+      <div class="panel-header">Sensor Sweep</div>
+      <div style="padding:15px;display:flex;justify-content:center">
+        <div class="sweep-display">
+          <div class="sweep-crosshair-h"></div>
+          <div class="sweep-crosshair-v"></div>
+          <div class="sweep-line"></div>
+          <div class="sweep-center"></div>
+          <div class="drift-label">DRIFT TRANSIT</div>
+          <!-- DM-EDITABLE: Sweep contact dots -->
+          <div class="sweep-dots" id="sensorSweepDots">
+            <div class="sweep-dot contact-station" style="left:calc(55% - 5px);top:calc(40% - 5px)" data-label="Anchor Point Station"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT TOP: DETECTED OBJECTS -->
+    <div class="panel contacts-panel">
+      <div class="panel-header">Detected Objects</div>
+      <div class="contacts-table-header">
+        <span>ID</span><span>CLASS</span><span>RANGE</span><span>BRG</span><span>STATUS</span>
+      </div>
+      <!-- DM-EDITABLE: Contact list -->
+      <div class="contacts-list" id="sensorContacts">
+        <div class="contact-row selected" data-id="C1" data-class="station" data-range="2.4km" data-bearing="045&deg;" data-status="Active" data-name="Anchor Point Station" data-readings="Mass: 4.2e6 tonnes&#10;EM Signature: Standard civband&#10;Thermal: Nominal — habitation zones warm&#10;Hull: Durasteel composite, moderate wear" data-notes="Local waystation. Docking ring B available." onclick="selectContact(this)">
+          <span class="contact-id">C1</span>
+          <span class="contact-class" data-type="station">STATION</span>
+          <span class="contact-range">2.4km</span>
+          <span class="contact-bearing">045&deg;</span>
+          <span class="contact-status status-active">Active</span>
+        </div>
+      </div>
+      <div class="scan-active-indicator hidden" id="scanIndicator">
+        <span class="scan-dot"></span> SCANNING
+      </div>
+    </div>
+
+    <!-- RIGHT BOTTOM: OBJECT DETAIL -->
+    <div class="panel detail-panel">
+      <div class="panel-header">Object Analysis</div>
+      <!-- DM-EDITABLE: Contact detail view -->
+      <div class="detail-body" id="contactDetail">
+        <div class="detail-empty">Select a contact for analysis</div>
+      </div>
+    </div>
+
+  </div><!-- /main-grid -->
+
+  <!-- DRIFT READINGS BAR -->
+  <div class="panel drift-readings-panel" style="margin-top:1rem">
+    <div class="panel-header">Drift Readings</div>
+    <!-- DM-EDITABLE: Drift readings data -->
+    <div class="panel-body drift-bar" id="driftReadings">
+      <div class="drift-section">
+        <span class="drift-section-label">Anomaly Level</span>
+        <div class="anomaly-meter">
+          <div class="anomaly-fill level-low" id="anomalyFill" style="width:0%"></div>
+          <span class="anomaly-pct" id="anomalyPct">0%</span>
+        </div>
+      </div>
+      <div class="drift-section">
+        <span class="drift-section-label">Exposure Data</span>
+        <span class="drift-exposure-text" id="exposureText">Nominal — no anomalous readings</span>
+      </div>
+      <div class="drift-section">
+        <span class="drift-section-label">Warnings</span>
+        <span class="drift-warning" id="driftWarning">NO WARNINGS</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- COLLAPSIBLE SECTIONS -->
+  <div class="collapsible-area panel">
+    <div class="collapsible">
+      <button class="collapsible-toggle" onclick="this.parentElement.classList.toggle('open')">
+        <span class="arrow">&#9654;</span> Xenobiology Notes
+      </button>
+      <div class="collapsible-content">
+        <!-- DM-EDITABLE: Xenobiology data -->
+        <div class="collapsible-inner" id="xenoNotes">
+          <p class="empty-note">No data recorded</p>
+        </div>
+      </div>
+    </div>
+    <div class="collapsible">
+      <button class="collapsible-toggle" onclick="this.parentElement.classList.toggle('open')">
+        <span class="arrow">&#9654;</span> Builder Artifact Analysis
+      </button>
+      <div class="collapsible-content">
+        <!-- DM-EDITABLE: Builder artifact data -->
+        <div class="collapsible-inner" id="builderAnalysis">
+          <p class="empty-note">No artifacts scanned</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <div class="footer">AUBREY SENSOR ARRAY v3.1 &mdash; LIVE SYNC: ACTIVE</div>
+
+</div><!-- /page-wrapper -->
+
+<script>
+(function(){
+  'use strict';
+
+  /* ---- Star field ---- */
+  var starField = document.getElementById('starField');
+  for(var i=0;i<40;i++){
+    var s=document.createElement('span');
+    var size=Math.random()*2+1;
+    s.style.cssText='width:'+size+'px;height:'+size+'px;top:'+Math.random()*100+'%;left:'+Math.random()*100+'%;animation-duration:'+(8+Math.random()*12)+'s;animation-delay:'+(-Math.random()*10)+'s;background:#66bb6a;';
+    starField.appendChild(s);
+  }
+
+  /* ---- Contact selection ---- */
+  window.selectContact = function(el){
+    // Deselect all
+    var rows = document.querySelectorAll('.contact-row');
+    rows.forEach(function(r){ r.classList.remove('selected'); });
+    el.classList.add('selected');
+
+    var detailPanel = document.getElementById('contactDetail');
+    var name = el.getAttribute('data-name') || el.getAttribute('data-id');
+    var cls = el.getAttribute('data-class') || '—';
+    var range = el.getAttribute('data-range') || '—';
+    var bearing = el.getAttribute('data-bearing') || '—';
+    var status = el.getAttribute('data-status') || '—';
+    var readings = el.getAttribute('data-readings') || 'No sensor data available';
+    var notes = el.getAttribute('data-notes') || 'None';
+
+    detailPanel.innerHTML =
+      '<div class="detail-grid">' +
+        '<div class="detail-field"><div class="detail-label">Designation</div><div class="detail-value">' + name + '</div></div>' +
+        '<div class="detail-field"><div class="detail-label">Classification</div><div class="detail-value" style="text-transform:uppercase">' + cls + '</div></div>' +
+        '<div class="detail-field"><div class="detail-label">Range</div><div class="detail-value">' + range + '</div></div>' +
+        '<div class="detail-field"><div class="detail-label">Bearing</div><div class="detail-value">' + bearing + '</div></div>' +
+        '<div class="detail-field"><div class="detail-label">Status</div><div class="detail-value">' + status + '</div></div>' +
+        '<div class="detail-field"><div class="detail-label">&nbsp;</div><div class="detail-value">&nbsp;</div></div>' +
+        '<div class="detail-readings"><div class="detail-label">Sensor Readings</div><div class="detail-value">' + readings.replace(/\n/g, '\n') + '</div></div>' +
+        '<div class="detail-notes"><div class="detail-label">Analysis Notes</div><div class="detail-value">' + notes + '</div></div>' +
+      '</div>';
+  };
+
+  /* ---- Auto-select first contact on load ---- */
+  var firstRow = document.querySelector('.contact-row.selected');
+  if(firstRow) selectContact(firstRow);
+
+  /* ---- Anomaly meter color updater ---- */
+  function updateAnomalyColor(){
+    var fill = document.getElementById('anomalyFill');
+    if(!fill) return;
+    var w = parseFloat(fill.style.width) || 0;
+    fill.className = 'anomaly-fill ' + (w < 35 ? 'level-low' : w < 70 ? 'level-mid' : 'level-high');
+  }
+
+  /* ---- Drift active mode: spawn random anomaly dots ---- */
+  var driftDotTimer = null;
+  function spawnDriftDots(){
+    if(!document.body.classList.contains('drift-active')){
+      if(driftDotTimer){ clearInterval(driftDotTimer); driftDotTimer=null; }
+      return;
+    }
+    var sweepDots = document.getElementById('sensorSweepDots');
+    if(!sweepDots) return;
+    var dot = document.createElement('div');
+    dot.className = 'drift-anomaly-dot';
+    dot.style.left = (10 + Math.random()*80) + '%';
+    dot.style.top = (10 + Math.random()*80) + '%';
+    sweepDots.appendChild(dot);
+    setTimeout(function(){ if(dot.parentNode) dot.parentNode.removeChild(dot); }, 2200);
+  }
+
+  // Check drift mode periodically
+  setInterval(function(){
+    if(document.body.classList.contains('drift-active') && !driftDotTimer){
+      driftDotTimer = setInterval(spawnDriftDots, 800);
+    } else if(!document.body.classList.contains('drift-active') && driftDotTimer){
+      clearInterval(driftDotTimer);
+      driftDotTimer = null;
+    }
+  }, 1000);
+
+  /* ---- Contact ping effect synced roughly to sweep ---- */
+  function triggerPings(){
+    var dots = document.querySelectorAll('.sweep-dot:not(.drift-anomaly-dot)');
+    dots.forEach(function(d){
+      d.classList.remove('ping');
+      void d.offsetWidth; // reflow
+      d.classList.add('ping');
+    });
+  }
+  // Ping contacts every sweep rotation (6s)
+  setInterval(triggerPings, 6000);
+  setTimeout(triggerPings, 500); // initial ping
+
+  /* ---- Auto-sync: refresh content without reload ---- */
+  var syncInterval = 30000;
+  var syncTimer = null;
+  var consecutiveFailures = 0;
+  var SYNC_IDS = ['sensorContacts','sensorSweepDots','contactDetail','driftReadings','xenoNotes','builderAnalysis'];
+
+  function updateFooterSync(status){
+    var footer = document.querySelector('.footer');
+    if(footer) footer.innerHTML = footer.innerHTML.replace(/LIVE SYNC: [A-Z() 0-9]+/, 'LIVE SYNC: ' + status);
+  }
+
+  function doSync(){
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', window.location.href + '?t=' + Date.now(), true);
+    xhr.timeout = 10000;
+
+    xhr.onload = function(){
+      if(xhr.status !== 200){ handleSyncFailure(); return; }
+      consecutiveFailures = 0;
+      if(syncInterval !== 30000){ syncInterval = 30000; scheduleSync(); }
+      updateFooterSync('ACTIVE');
+
+      var parser = new DOMParser();
+      var doc = parser.parseFromString(xhr.responseText, 'text/html');
+
+      SYNC_IDS.forEach(function(id){
+        var newEl = doc.getElementById(id);
+        var oldEl = document.getElementById(id);
+        if(newEl && oldEl && newEl.innerHTML !== oldEl.innerHTML){
+          oldEl.innerHTML = newEl.innerHTML;
+        }
+      });
+
+      // Check body drift-active class
+      if(doc.body.classList.contains('drift-active') && !document.body.classList.contains('drift-active')){
+        document.body.classList.add('drift-active');
+      } else if(!doc.body.classList.contains('drift-active') && document.body.classList.contains('drift-active')){
+        document.body.classList.remove('drift-active');
+      }
+
+      // Re-run anomaly color update
+      updateAnomalyColor();
+
+      // Re-select first selected contact or auto-select first row
+      var sel = document.querySelector('.contact-row.selected');
+      if(!sel){
+        var first = document.querySelector('.contact-row');
+        if(first){ first.classList.add('selected'); selectContact(first); }
+      }
+    };
+
+    xhr.onerror = xhr.ontimeout = function(){ handleSyncFailure(); };
+    xhr.send();
+  }
+
+  function handleSyncFailure(){
+    consecutiveFailures++;
+    updateFooterSync('RETRYING (' + consecutiveFailures + ')');
+    if(consecutiveFailures >= 3){
+      syncInterval = Math.min(syncInterval * 2, 120000);
+      scheduleSync();
+    }
+  }
+
+  function scheduleSync(){
+    if(syncTimer) clearInterval(syncTimer);
+    syncTimer = setInterval(doSync, syncInterval);
+  }
+
+  scheduleSync();
+
+  // Initial anomaly color
+  updateAnomalyColor();
+
+  /* ---- Scan indicator: show when no contacts ---- */
+  function updateScanIndicator(){
+    var contacts = document.querySelectorAll('#sensorContacts .contact-row');
+    var indicator = document.getElementById('scanIndicator');
+    if(indicator){
+      if(contacts.length === 0){
+        indicator.classList.remove('hidden');
+      } else {
+        indicator.classList.add('hidden');
+      }
+    }
+  }
+  updateScanIndicator();
+  // Re-check after each sync
+  var contactsObserver = new MutationObserver(updateScanIndicator);
+  var contactsList = document.getElementById('sensorContacts');
+  if(contactsList) contactsObserver.observe(contactsList, {childList:true, subtree:true});
+
+})();
+</script>
+
+</body>
+</html>

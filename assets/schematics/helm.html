@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HELM — Navigation & Piloting Interface</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --cyan: #4dd0e1;
+  --magenta: #ab47bc;
+  --amber: #ffa726;
+  --red: #ef5350;
+  --green: #66bb6a;
+  --bg: #0a0e14;
+  --panel: #0d1117;
+  --border: #1a2332;
+  --text: #b0b8c8;
+  --glow-cyan: 0 0 8px #4dd0e188, 0 0 20px #4dd0e144;
+  --glow-magenta: 0 0 8px #ab47bc88, 0 0 20px #ab47bc44;
+  --font-heading: 'Rajdhani', sans-serif;
+  --font-body: 'IBM Plex Mono', monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 13px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  transition: background 0.8s ease;
+}
+
+body.drift-active {
+  background: #0e0a16;
+}
+
+/* ── ALERT BANNER ── */
+#alertStatus {
+  width: 100%;
+  text-align: center;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  padding: 8px 0;
+  transition: background 0.5s ease, color 0.5s ease;
+}
+
+.alert-green {
+  background: var(--green);
+  color: #0a0e14;
+}
+
+.alert-yellow {
+  background: var(--amber);
+  color: #0a0e14;
+}
+
+.alert-red {
+  background: var(--red);
+  color: #fff;
+  animation: pulse-red 1.2s ease-in-out infinite;
+}
+
+.alert-magenta {
+  background: var(--magenta);
+  color: #fff;
+  animation: pulse-magenta 2s ease-in-out infinite;
+}
+
+@keyframes pulse-red {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+@keyframes pulse-magenta {
+  0%, 100% { opacity: 1; box-shadow: 0 0 20px #ab47bc66; }
+  50% { opacity: 0.85; box-shadow: 0 0 40px #ab47bcaa; }
+}
+
+/* ── MAIN LAYOUT ── */
+.helm-grid {
+  display: grid;
+  grid-template-columns: 260px 1fr 260px;
+  gap: 16px;
+  padding: 16px;
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 900px) {
+  .helm-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── PANELS ── */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 16px;
+}
+
+.panel-title {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--cyan);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+  margin-bottom: 14px;
+}
+
+body.drift-active .panel-title {
+  color: var(--magenta);
+}
+
+/* ── LEFT PANEL: COURSE DATA ── */
+#courseData {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.course-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.course-label {
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #5a6577;
+}
+
+.course-value {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 28px;
+  color: var(--cyan);
+  text-shadow: var(--glow-cyan);
+  line-height: 1;
+}
+
+body.drift-active .course-value {
+  color: var(--magenta);
+  text-shadow: var(--glow-magenta);
+}
+
+.course-value.small {
+  font-size: 18px;
+}
+
+/* Fuel gauge */
+.fuel-container {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fuel-bar-track {
+  width: 100%;
+  height: 14px;
+  background: #111820;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+  position: relative;
+}
+
+.fuel-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--green), var(--cyan));
+  border-radius: 1px;
+  transition: width 0.8s ease;
+  position: relative;
+}
+
+.fuel-bar-fill::after {
+  content: '';
+  position: absolute;
+  top: 0; right: 0;
+  width: 2px;
+  height: 100%;
+  background: #fff;
+  box-shadow: 0 0 6px var(--cyan);
+}
+
+.fuel-bar-fill.low {
+  background: linear-gradient(90deg, var(--red), var(--amber));
+}
+
+.fuel-bar-fill.low::after {
+  box-shadow: 0 0 6px var(--amber);
+}
+
+.fuel-label {
+  font-size: 11px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.fuel-pct {
+  color: var(--cyan);
+  font-weight: 500;
+}
+
+/* ── CENTER: RADAR ── */
+.radar-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.radar-container {
+  width: min(380px, 80vw);
+  height: min(380px, 80vw);
+  border-radius: 50%;
+  position: relative;
+  background: radial-gradient(circle, #0d1420 0%, #080c12 100%);
+  border: 2px solid #1a2a3a;
+  box-shadow: inset 0 0 40px #00000080, 0 0 30px #4dd0e110;
+  overflow: hidden;
+}
+
+body.drift-active .radar-container {
+  box-shadow: inset 0 0 40px #10001880, 0 0 30px #ab47bc18;
+  border-color: #2a1a3a;
+}
+
+/* Range rings */
+.radar-container::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  /* Three concentric rings using box-shadow */
+  box-shadow:
+    inset 0 0 0 1px transparent,
+    inset 0 0 0 calc(50% / 3 * 1) transparent,
+    inset 0 0 0 calc(50% / 3 * 1 + 1px) #1a2a3a55;
+}
+
+.range-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px dashed #1a2a3a88;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.range-ring.ring-1 {
+  width: 33.3%;
+  height: 33.3%;
+}
+
+.range-ring.ring-2 {
+  width: 66.6%;
+  height: 66.6%;
+}
+
+.range-ring.ring-3 {
+  width: 95%;
+  height: 95%;
+}
+
+body.drift-active .range-ring {
+  border-color: #2a1a4a88;
+  animation: ring-distort 6s ease-in-out infinite;
+}
+
+body.drift-active .range-ring.ring-1 { animation-delay: 0s; }
+body.drift-active .range-ring.ring-2 { animation-delay: 2s; }
+body.drift-active .range-ring.ring-3 { animation-delay: 4s; }
+
+@keyframes ring-distort {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); }
+  25% { transform: translate(-50%, -50%) scale(1.02); }
+  50% { transform: translate(-50%, -50%) scale(0.98); }
+  75% { transform: translate(-50%, -50%) scale(1.01); }
+}
+
+.range-label {
+  position: absolute;
+  font-size: 9px;
+  color: rgba(77,208,225,0.35);
+  letter-spacing: 1px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.range-label.rl-1 { top: 50%; left: calc(50% + 16.65% + 4px); transform: translate(0, -50%); }
+.range-label.rl-2 { top: 50%; left: calc(50% + 33.3% + 4px); transform: translate(0, -50%); }
+.range-label.rl-3 { top: 50%; left: calc(50% + 47.5% + 4px); transform: translate(0, -50%); }
+
+/* Crosshairs */
+.radar-cross-h, .radar-cross-v {
+  position: absolute;
+  background: #1a2a3a33;
+}
+
+.radar-cross-h {
+  width: 100%;
+  height: 1px;
+  top: 50%;
+  left: 0;
+}
+
+.radar-cross-v {
+  width: 1px;
+  height: 100%;
+  top: 0;
+  left: 50%;
+}
+
+/* Sweep line */
+.radar-sweep {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  top: 0; left: 0;
+  border-radius: 50%;
+  animation: sweep-rotate 4s linear infinite;
+}
+
+.radar-sweep::before {
+  content: '';
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  top: 0; left: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 330deg,
+    #4dd0e100 330deg,
+    #4dd0e108 340deg,
+    #4dd0e118 348deg,
+    #4dd0e130 354deg,
+    #4dd0e160 358deg,
+    #4dd0e1cc 360deg
+  );
+  mask: radial-gradient(circle, transparent 2%, black 3%);
+  -webkit-mask: radial-gradient(circle, transparent 2%, black 3%);
+}
+
+body.drift-active .radar-sweep::before {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 330deg,
+    #ab47bc00 330deg,
+    #ab47bc08 340deg,
+    #ab47bc18 348deg,
+    #ab47bc30 354deg,
+    #ab47bc60 358deg,
+    #ab47bccc 360deg
+  );
+}
+
+@keyframes sweep-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Center ship marker */
+.ship-marker {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: 8px;
+  height: 8px;
+  z-index: 10;
+}
+
+.ship-marker::before {
+  content: '';
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--cyan);
+  border-radius: 50%;
+  box-shadow: var(--glow-cyan);
+}
+
+.ship-marker::after {
+  content: '';
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  top: -4px; left: -4px;
+  border: 1px solid #4dd0e144;
+  border-radius: 50%;
+}
+
+body.drift-active .ship-marker::before {
+  background: var(--magenta);
+  box-shadow: var(--glow-magenta);
+}
+
+body.drift-active .ship-marker::after {
+  border-color: #ab47bc44;
+}
+
+/* ── CONTACTS ── */
+.contact {
+  position: absolute;
+  z-index: 5;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+}
+
+.contact::after {
+  content: attr(data-label);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #0d1117ee;
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 10px;
+  letter-spacing: 1px;
+  padding: 3px 8px;
+  border-radius: 2px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  font-family: var(--font-body);
+}
+
+.contact:hover::after {
+  opacity: 1;
+}
+
+/* Ship — cyan dot */
+.contact-ship .contact-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--cyan);
+  border-radius: 50%;
+  box-shadow: 0 0 6px var(--cyan);
+}
+
+/* Station — green square */
+.contact-station .contact-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--green);
+  border-radius: 1px;
+  box-shadow: 0 0 6px var(--green);
+}
+
+/* Debris — amber triangle */
+.contact-debris .contact-dot {
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 7px solid var(--amber);
+  filter: drop-shadow(0 0 4px var(--amber));
+  background: none;
+}
+
+/* Anomaly — magenta pulsing */
+.contact-anomaly .contact-dot {
+  width: 7px;
+  height: 7px;
+  background: var(--magenta);
+  border-radius: 50%;
+  box-shadow: 0 0 8px var(--magenta);
+  animation: pulse-anomaly 2s ease-in-out infinite;
+}
+
+@keyframes pulse-anomaly {
+  0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 8px var(--magenta); }
+  50% { opacity: 0.5; transform: scale(1.5); box-shadow: 0 0 16px var(--magenta); }
+}
+
+/* Unknown — white blink */
+.contact-unknown .contact-dot {
+  width: 5px;
+  height: 5px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 4px #fff;
+  animation: blink-unknown 1s steps(2, start) infinite;
+}
+
+@keyframes blink-unknown {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+/* Drift anomaly ghosts */
+.drift-ghost {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: var(--magenta);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+  display: none;
+}
+
+body.drift-active .drift-ghost {
+  display: block;
+  animation: ghost-flicker 3s ease-in-out infinite;
+}
+
+.drift-ghost:nth-child(1) { top: 22%; left: 68%; animation-delay: 0s; animation-duration: 2.8s; }
+.drift-ghost:nth-child(2) { top: 75%; left: 30%; animation-delay: 1.4s; animation-duration: 3.5s; }
+.drift-ghost:nth-child(3) { top: 40%; left: 15%; animation-delay: 0.7s; animation-duration: 4.1s; }
+.drift-ghost:nth-child(4) { top: 60%; left: 80%; animation-delay: 2.2s; animation-duration: 2.3s; }
+.drift-ghost:nth-child(5) { top: 18%; left: 42%; animation-delay: 3.1s; animation-duration: 3.8s; }
+.drift-ghost:nth-child(6) { top: 82%; left: 58%; animation-delay: 0.3s; animation-duration: 2.6s; }
+
+@keyframes ghost-flicker {
+  0%, 100% { opacity: 0; transform: translate(0, 0) scale(0.5); }
+  15% { opacity: 0; }
+  30% { opacity: 0.6; transform: translate(3px, -2px) scale(1); }
+  50% { opacity: 0.3; transform: translate(-2px, 4px) scale(0.8); }
+  70% { opacity: 0.5; transform: translate(1px, -1px) scale(1.2); }
+  85% { opacity: 0; }
+}
+
+/* Radar label */
+.radar-title {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #3a4a5a;
+  text-align: center;
+}
+
+/* ── RIGHT PANEL: FTL ── */
+#ftlStatus {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ftl-indicator {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ftl-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.ftl-ready .ftl-dot {
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+}
+
+.ftl-spooling .ftl-dot {
+  background: var(--amber);
+  box-shadow: 0 0 8px var(--amber);
+  animation: pulse-amber 1s ease-in-out infinite;
+}
+
+.ftl-transit .ftl-dot {
+  background: var(--magenta);
+  box-shadow: var(--glow-magenta);
+  animation: pulse-magenta-dot 1.5s ease-in-out infinite;
+}
+
+.ftl-cooldown .ftl-dot {
+  background: var(--red);
+  box-shadow: 0 0 8px var(--red);
+}
+
+@keyframes pulse-amber {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+@keyframes pulse-magenta-dot {
+  0%, 100% { box-shadow: 0 0 8px var(--magenta); }
+  50% { box-shadow: 0 0 20px var(--magenta), 0 0 40px #ab47bc44; }
+}
+
+.ftl-text {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 2px;
+}
+
+.ftl-ready .ftl-text { color: var(--green); }
+.ftl-spooling .ftl-text { color: var(--amber); }
+.ftl-transit .ftl-text { color: var(--magenta); text-shadow: var(--glow-magenta); }
+.ftl-cooldown .ftl-text { color: var(--red); }
+
+/* FTL spool progress */
+.ftl-progress-track {
+  width: 100%;
+  height: 6px;
+  background: #111820;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+  display: none;
+}
+
+.ftl-spooling .ftl-progress-track { display: block; }
+
+.ftl-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--amber), #ffcc02);
+  border-radius: 1px;
+  transition: width 0.5s ease;
+  animation: spool-shimmer 2s linear infinite;
+}
+
+@keyframes spool-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.ftl-timer {
+  font-size: 11px;
+  color: #5a6577;
+  display: none;
+}
+
+.ftl-cooldown .ftl-timer { display: block; color: var(--red); }
+
+/* Transit glow container */
+.ftl-transit-glow {
+  display: none;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--magenta), transparent);
+  animation: transit-glow-shift 2s ease-in-out infinite;
+}
+
+.ftl-transit .ftl-transit-glow { display: block; }
+
+@keyframes transit-glow-shift {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+/* Drift Exposure */
+#driftExposure {
+  margin-top: 8px;
+}
+
+.drift-bar-track {
+  width: 100%;
+  height: 14px;
+  background: #111820;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.drift-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #ab47bc88, var(--magenta));
+  border-radius: 1px;
+  transition: width 0.8s ease;
+  box-shadow: inset 0 0 8px #ab47bc44;
+}
+
+.drift-label {
+  font-size: 11px;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.drift-pct {
+  color: var(--magenta);
+  font-weight: 500;
+}
+
+/* ── SCANLINES OVERLAY ── */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    #00000008 2px,
+    #00000008 4px
+  );
+}
+
+/* ── CONTACT INFO PANEL ── */
+.contact-info-panel {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  width: 220px;
+  background: #0d1117ee;
+  border: 1px solid var(--cyan);
+  border-radius: 4px;
+  padding: 10px 12px;
+  font-family: var(--font-body);
+  font-size: 11px;
+  z-index: 20;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.contact-info-panel.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+body.drift-active .contact-info-panel {
+  border-color: var(--magenta);
+}
+
+.cip-header {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: var(--cyan);
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+
+body.drift-active .cip-header {
+  color: var(--magenta);
+}
+
+.cip-row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  color: var(--text);
+}
+
+.cip-label {
+  color: #5a6577;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+/* ── CONTACT COUNT ── */
+.contact-count {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  font-family: var(--font-heading);
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: #2a3a4a;
+  z-index: 15;
+  pointer-events: none;
+  transition: color 0.3s ease, text-shadow 0.3s ease;
+}
+
+.contact-count.has-contacts {
+  color: var(--cyan);
+  text-shadow: 0 0 6px #4dd0e144;
+}
+
+body.drift-active .contact-count.has-contacts {
+  color: var(--magenta);
+  text-shadow: 0 0 6px #ab47bc44;
+}
+
+/* ── COMPASS LABELS ── */
+.compass-label {
+  position: absolute;
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(176,184,200,0.18);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.compass-n { top: 6px; left: 50%; transform: translateX(-50%); }
+.compass-s { bottom: 6px; left: 50%; transform: translateX(-50%); }
+.compass-e { top: 50%; right: 10px; transform: translateY(-50%); }
+.compass-w { top: 50%; left: 10px; transform: translateY(-50%); }
+
+/* ── FOOTER ── */
+.sync-footer {
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: #2a3a4a;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.sync-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 4px var(--green);
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.sync-dot.error {
+  background: var(--red);
+  box-shadow: 0 0 4px var(--red);
+}
+
+/* ── SECTION DIVIDERS ── */
+.section-divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 10px 0;
+}
+</style>
+</head>
+<body>
+
+<!-- ══════════ ALERT STATUS BANNER ══════════ -->
+<!-- DM: Change class to alert-green, alert-yellow, alert-red, or alert-magenta. Update text. -->
+<div id="alertStatus" class="alert-green">CONDITION GREEN — ALL CLEAR</div>
+
+<!-- ══════════ MAIN GRID ══════════ -->
+<div class="helm-grid">
+
+  <!-- ── LEFT PANEL: COURSE DATA ── -->
+  <div class="panel">
+    <div class="panel-title">Course Data</div>
+    <!-- DM: Update values inside each .course-value span -->
+    <div id="courseData">
+      <div class="course-field">
+        <span class="course-label">Heading</span>
+        <span class="course-value" id="headingValue">—</span>
+      </div>
+      <div class="course-field">
+        <span class="course-label">Speed</span>
+        <span class="course-value small" id="speedValue">STATION-KEEPING</span>
+      </div>
+      <div class="course-field">
+        <span class="course-label">Destination</span>
+        <span class="course-value small" id="destValue">—</span>
+      </div>
+      <hr class="section-divider">
+      <!-- DM: Update fuel by setting width% on .fuel-bar-fill and updating .fuel-pct text -->
+      <div class="fuel-container" id="fuelGauge">
+        <span class="course-label">Fuel Reserve</span>
+        <div class="fuel-bar-track">
+          <div class="fuel-bar-fill" style="width: 75%;"></div>
+        </div>
+        <div class="fuel-label">
+          <span>DEUTERIUM</span>
+          <span class="fuel-pct">75%</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CENTER: RADAR DISPLAY ── -->
+  <div class="radar-wrapper">
+    <div class="radar-title">Sensor Array — Active Scan</div>
+    <div class="radar-container">
+      <!-- Range rings -->
+      <div class="range-ring ring-1"></div>
+      <div class="range-ring ring-2"></div>
+      <div class="range-ring ring-3"></div>
+
+      <!-- Range labels -->
+      <span class="range-label rl-1">10km</span>
+      <span class="range-label rl-2">50km</span>
+      <span class="range-label rl-3">200km</span>
+
+      <!-- Crosshairs -->
+      <div class="radar-cross-h"></div>
+      <div class="radar-cross-v"></div>
+
+      <!-- Sweep line -->
+      <div class="radar-sweep"></div>
+
+      <!-- Compass labels -->
+      <span class="compass-label compass-n">N</span>
+      <span class="compass-label compass-s">S</span>
+      <span class="compass-label compass-e">E</span>
+      <span class="compass-label compass-w">W</span>
+
+      <!-- Contact count -->
+      <div class="contact-count" id="contactCount">CONTACTS: 0</div>
+
+      <!-- Ship at center -->
+      <div class="ship-marker"></div>
+
+      <!-- Drift ghost anomalies (visible only during drift transit) -->
+      <div class="drift-ghost"></div>
+      <div class="drift-ghost"></div>
+      <div class="drift-ghost"></div>
+      <div class="drift-ghost"></div>
+      <div class="drift-ghost"></div>
+      <div class="drift-ghost"></div>
+
+      <!-- DM: Add/remove contacts here. Use left% and top% for position. -->
+      <!-- Contact types: contact-ship, contact-station, contact-debris, contact-anomaly, contact-unknown -->
+      <div id="radarContacts">
+        <!-- Anchor Point Station — near center, slightly above-right -->
+        <div class="contact contact-station" data-label="ANCHOR POINT STATION" data-type="STATION" data-range="2.4km" data-bearing="045°" style="left: 55%; top: 43%;">
+          <div class="contact-dot"></div>
+        </div>
+      </div>
+
+      <!-- Contact info panel -->
+      <div class="contact-info-panel" id="contactInfoPanel">
+        <div class="cip-header">CONTACT DATA</div>
+        <div class="cip-row"><span class="cip-label">IDENT:</span> <span id="cipName">—</span></div>
+        <div class="cip-row"><span class="cip-label">TYPE:</span> <span id="cipType">—</span></div>
+        <div class="cip-row"><span class="cip-label">RANGE:</span> <span id="cipRange">—</span></div>
+        <div class="cip-row"><span class="cip-label">BEARING:</span> <span id="cipBearing">—</span></div>
+      </div>
+    </div>
+    <div class="radar-title" style="color: #1a2a3a; font-size: 9px;">RANGE: 200km — REFRESH: 4s</div>
+  </div>
+
+  <!-- ── RIGHT PANEL: FTL & DRIFT ── -->
+  <div class="panel">
+    <div class="panel-title">FTL Drive</div>
+    <!-- DM: Change parent class to ftl-ready, ftl-spooling, ftl-transit, or ftl-cooldown -->
+    <div id="ftlStatus" class="ftl-ready">
+      <div class="ftl-indicator">
+        <div class="ftl-dot"></div>
+        <span class="ftl-text">READY</span>
+      </div>
+      <div class="ftl-progress-track">
+        <div class="ftl-progress-fill" style="width: 0%;"></div>
+      </div>
+      <div class="ftl-transit-glow"></div>
+      <div class="ftl-timer">COOLDOWN: —</div>
+    </div>
+
+    <hr class="section-divider">
+
+    <div class="panel-title" style="margin-top: 8px;">Drift Exposure</div>
+    <!-- DM: Update drift-bar-fill width% and drift-pct text -->
+    <div id="driftExposure">
+      <div class="drift-bar-track">
+        <div class="drift-bar-fill" style="width: 0%;"></div>
+      </div>
+      <div class="drift-label">
+        <span>EXPOSURE</span>
+        <span class="drift-pct">0%</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ══════════ FOOTER ══════════ -->
+<div class="sync-footer">
+  <span class="sync-dot" id="syncDot"></span>
+  <span id="syncStatus">HELM ONLINE — SYNCED</span>
+</div>
+
+<!-- ══════════ JAVASCRIPT ══════════ -->
+<script>
+(function () {
+  'use strict';
+
+  // ── Auto-Sync: polls server for updated HTML, patches editable sections ──
+  const SYNC_SECTIONS = [
+    'alertStatus', 'courseData', 'fuelGauge',
+    'radarContacts', 'ftlStatus', 'driftExposure'
+  ];
+
+  let syncInterval = 30000;
+  let syncTimer = null;
+  let failCount = 0;
+  const MAX_BACKOFF = 120000;
+
+  function sync() {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', window.location.href + '?_t=' + Date.now(), true);
+    xhr.timeout = 10000;
+
+    xhr.onload = function () {
+      if (xhr.status === 200) {
+        try {
+          const parser = new DOMParser();
+          const doc = parser.parseFromString(xhr.responseText, 'text/html');
+
+          // Sync each section
+          SYNC_SECTIONS.forEach(function (id) {
+            const remote = doc.getElementById(id);
+            const local = document.getElementById(id);
+            if (remote && local) {
+              // For ftlStatus, also sync the class
+              if (id === 'ftlStatus') {
+                local.className = remote.className;
+              }
+              // For alertStatus, sync class and text
+              if (id === 'alertStatus') {
+                local.className = remote.className;
+                local.textContent = remote.textContent;
+              } else {
+                local.innerHTML = remote.innerHTML;
+              }
+            }
+          });
+
+          // Sync body class (drift-active)
+          const remoteBody = doc.querySelector('body');
+          if (remoteBody) {
+            if (remoteBody.classList.contains('drift-active')) {
+              document.body.classList.add('drift-active');
+            } else {
+              document.body.classList.remove('drift-active');
+            }
+          }
+
+          // Reset backoff on success
+          failCount = 0;
+          syncInterval = 30000;
+          updateSyncStatus(true);
+        } catch (e) {
+          handleSyncError();
+        }
+      } else {
+        handleSyncError();
+      }
+    };
+
+    xhr.onerror = handleSyncError;
+    xhr.ontimeout = handleSyncError;
+    xhr.send();
+
+    scheduleSyncNext();
+  }
+
+  function handleSyncError() {
+    failCount++;
+    syncInterval = Math.min(syncInterval * 2, MAX_BACKOFF);
+    updateSyncStatus(false);
+  }
+
+  function updateSyncStatus(ok) {
+    const dot = document.getElementById('syncDot');
+    const text = document.getElementById('syncStatus');
+    if (ok) {
+      dot.className = 'sync-dot';
+      text.textContent = 'HELM ONLINE — SYNCED';
+    } else {
+      dot.className = 'sync-dot error';
+      text.textContent = 'SYNC ERROR — RETRY ' + syncInterval / 1000 + 's';
+    }
+  }
+
+  function scheduleSyncNext() {
+    if (syncTimer) clearTimeout(syncTimer);
+    syncTimer = setTimeout(sync, syncInterval);
+  }
+
+  // Start sync loop
+  scheduleSyncNext();
+
+  // ── Contact Count ──
+  function updateContactCount() {
+    var contacts = document.querySelectorAll('#radarContacts .contact');
+    var counter = document.getElementById('contactCount');
+    if (!counter) return;
+    var count = contacts.length;
+    counter.textContent = 'CONTACTS: ' + count;
+    if (count > 0) {
+      counter.classList.add('has-contacts');
+    } else {
+      counter.classList.remove('has-contacts');
+    }
+  }
+
+  // Run on load
+  updateContactCount();
+
+  // Re-run after each sync via MutationObserver on radarContacts
+  var radarContactsEl = document.getElementById('radarContacts');
+  if (radarContactsEl) {
+    var contactObserver = new MutationObserver(updateContactCount);
+    contactObserver.observe(radarContactsEl, { childList: true, subtree: true });
+  }
+
+  // ── Contact Info Panel ──
+  var infoPanel = document.getElementById('contactInfoPanel');
+  var cipName = document.getElementById('cipName');
+  var cipType = document.getElementById('cipType');
+  var cipRange = document.getElementById('cipRange');
+  var cipBearing = document.getElementById('cipBearing');
+
+  function showContactInfo(contactEl) {
+    var label = contactEl.getAttribute('data-label') || '—';
+    var type = contactEl.getAttribute('data-type');
+    if (!type) {
+      // Infer from class
+      if (contactEl.classList.contains('contact-station')) type = 'STATION';
+      else if (contactEl.classList.contains('contact-ship')) type = 'SHIP';
+      else if (contactEl.classList.contains('contact-debris')) type = 'DEBRIS';
+      else if (contactEl.classList.contains('contact-anomaly')) type = 'ANOMALY';
+      else if (contactEl.classList.contains('contact-unknown')) type = 'UNKNOWN';
+      else type = '—';
+    }
+    var range = contactEl.getAttribute('data-range') || '—';
+    var bearing = contactEl.getAttribute('data-bearing') || '—';
+
+    cipName.textContent = label;
+    cipType.textContent = type;
+    cipRange.textContent = range;
+    cipBearing.textContent = bearing;
+    infoPanel.classList.add('visible');
+  }
+
+  function hideContactInfo() {
+    infoPanel.classList.remove('visible');
+  }
+
+  // Delegate click on radar container
+  var radarContainer = document.querySelector('.radar-container');
+  radarContainer.addEventListener('click', function (e) {
+    var contactEl = e.target.closest('.contact');
+    if (contactEl) {
+      e.stopPropagation();
+      showContactInfo(contactEl);
+    } else if (!e.target.closest('.contact-info-panel')) {
+      hideContactInfo();
+    }
+  });
+
+})();
+</script>
+</body>
+</html>

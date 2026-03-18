@@ -1,0 +1,1582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ENGINEERING — Aubrey Systems Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   ENGINEERING SYSTEMS DISPLAY — v2.0
+   Power Flow Schematic + System Health Matrix
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --cyan:#4dd0e1;--magenta:#ab47bc;--amber:#ffa726;
+  --red:#ef5350;--green:#66bb6a;--bg:#0a0e14;
+  --panel:#0d1117;--border:#1a2332;--text:#b0b8c8;
+  --glow-cyan:0 0 8px #4dd0e188,0 0 20px #4dd0e144;
+  --glow-magenta:0 0 8px #ab47bc88,0 0 20px #ab47bc44;
+  --font-heading:'Rajdhani',sans-serif;
+  --font-body:'IBM Plex Mono',monospace;
+}
+html{font-size:15px;scroll-behavior:smooth}
+body{
+  font-family:var(--font-body);color:var(--text);
+  background:var(--bg);min-height:100vh;overflow-x:hidden;
+  line-height:1.5;
+}
+
+/* ---- SCANLINE OVERLAY ---- */
+body::before{
+  content:'';position:fixed;inset:0;z-index:9999;pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);
+}
+
+/* ---- CRT VIGNETTE ---- */
+body::after{
+  content:'';position:fixed;inset:0;z-index:9998;pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,0.35) 100%);
+}
+
+/* ---- LAYOUT ---- */
+.eng-wrapper{
+  max-width:1280px;margin:0 auto;padding:1rem 1.5rem 2rem;position:relative;z-index:1;
+}
+
+/* ---- HEADER ---- */
+.eng-header{
+  display:flex;align-items:center;justify-content:space-between;
+  border-bottom:1px solid var(--border);padding-bottom:0.75rem;margin-bottom:1rem;
+}
+.eng-header-left{display:flex;align-items:baseline;gap:1rem;}
+.eng-title{
+  font-family:var(--font-heading);font-weight:700;
+  font-size:1.8rem;letter-spacing:0.1em;color:#fff;
+  text-shadow:var(--glow-cyan);
+}
+.eng-subtitle{
+  font-family:var(--font-body);font-size:0.7rem;
+  color:var(--cyan);letter-spacing:0.15em;opacity:0.7;
+  text-transform:uppercase;
+}
+.status-cluster{display:flex;align-items:center;gap:0.5rem;font-size:0.7rem;}
+.status-dot{
+  width:8px;height:8px;border-radius:50%;
+  background:var(--green);
+  box-shadow:0 0 6px var(--green),0 0 12px rgba(102,187,106,0.3);
+  animation:pulse-dot 2s ease-in-out infinite;
+}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:0.5}}
+.status-label{color:var(--green);text-transform:uppercase;letter-spacing:0.1em;}
+
+/* ---- SYSTEM HEALTH MATRIX ---- */
+.health-matrix{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:4px;
+  margin-bottom:1rem;
+}
+.health-cell{
+  background:var(--panel);border:1px solid var(--border);
+  padding:6px 10px;display:flex;align-items:center;gap:8px;
+  cursor:pointer;transition:all 0.2s ease;position:relative;overflow:hidden;
+  font-family:var(--font-body);font-size:0.65rem;
+  text-transform:uppercase;letter-spacing:0.06em;
+}
+.health-cell::before{
+  content:'';position:absolute;inset:0;opacity:0;
+  transition:opacity 0.2s ease;pointer-events:none;
+}
+.health-cell:hover{border-color:var(--cyan);background:rgba(77,208,225,0.04);}
+.health-cell.selected{border-color:var(--cyan);box-shadow:var(--glow-cyan);}
+.health-cell .h-dot{
+  width:6px;height:6px;border-radius:50%;flex-shrink:0;
+  transition:all 0.3s ease;
+}
+.health-cell .h-name{color:var(--text);white-space:nowrap;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.health-cell .h-status{color:var(--text);opacity:0.5;white-space:nowrap;font-size:0.6rem;}
+
+/* Health cell condition tints */
+.health-cell.hc-operational .h-dot{background:var(--green);box-shadow:0 0 4px var(--green);}
+.health-cell.hc-operational::before{background:linear-gradient(90deg,rgba(102,187,106,0.06),transparent 60%);}
+.health-cell.hc-operational:hover::before,.health-cell.hc-operational.selected::before{opacity:1;}
+
+.health-cell.hc-degraded .h-dot{background:var(--amber);box-shadow:0 0 4px var(--amber);}
+.health-cell.hc-degraded::before{background:linear-gradient(90deg,rgba(255,167,38,0.08),transparent 60%);opacity:1;}
+.health-cell.hc-degraded .h-status{color:var(--amber);opacity:0.8;}
+
+.health-cell.hc-damaged .h-dot{background:var(--red);box-shadow:0 0 6px var(--red);animation:indicator-pulse 0.6s ease-in-out infinite;}
+.health-cell.hc-damaged::before{background:linear-gradient(90deg,rgba(239,83,80,0.1),transparent 60%);opacity:1;}
+.health-cell.hc-damaged .h-status{color:var(--red);opacity:0.9;}
+
+.health-cell.hc-destroyed .h-dot{background:#5c1a1a;box-shadow:none;}
+.health-cell.hc-destroyed::before{background:rgba(239,83,80,0.06);opacity:1;}
+.health-cell.hc-destroyed .h-name{text-decoration:line-through;opacity:0.4;color:#5c1a1a;}
+.health-cell.hc-destroyed .h-status{color:#5c1a1a;opacity:0.6;}
+
+.health-cell.hc-empty .h-dot{background:transparent;border:1px solid var(--border);opacity:0.4;}
+.health-cell.hc-empty .h-name{opacity:0.35;}
+.health-cell.hc-empty .h-status{opacity:0.25;}
+
+/* Reactor cell special */
+.health-cell.hc-reactor .h-dot{background:var(--cyan);box-shadow:0 0 4px var(--cyan);}
+.health-cell.hc-reactor::before{background:linear-gradient(90deg,rgba(77,208,225,0.06),transparent 60%);}
+.reactor-mini-bar{
+  width:48px;height:6px;background:rgba(255,255,255,0.05);
+  border:1px solid var(--border);position:relative;flex-shrink:0;
+}
+.reactor-mini-fill{
+  height:100%;background:var(--green);transition:width 0.3s ease,background 0.3s ease;
+}
+.reactor-mini-fill.warn{background:var(--amber);}
+.reactor-mini-fill.crit{background:var(--red);}
+
+@keyframes indicator-pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+@keyframes damaged-cell-pulse{0%,100%{border-color:rgba(239,83,80,0.4)}50%{border-color:var(--red)}}
+.health-cell.hc-damaged{animation:damaged-cell-pulse 1.2s ease-in-out infinite;}
+
+/* ---- REACTOR WARNING ---- */
+.reactor-warning{
+  display:none;align-items:center;justify-content:center;gap:0.75rem;
+  background:rgba(239,83,80,0.12);border:1px solid var(--red);
+  padding:0.5rem 1rem;margin-bottom:1rem;font-family:var(--font-heading);
+  font-size:1rem;font-weight:700;color:var(--red);letter-spacing:0.15em;
+  text-transform:uppercase;
+  animation:warn-pulse 0.8s ease-in-out infinite alternate;
+}
+.reactor-warning.active{display:flex;}
+.reactor-warning .warn-icon{font-size:1.2rem;}
+@keyframes warn-pulse{
+  0%{background:rgba(239,83,80,0.08);border-color:rgba(239,83,80,0.5)}
+  100%{background:rgba(239,83,80,0.2);border-color:var(--red);text-shadow:0 0 8px rgba(239,83,80,0.5)}
+}
+
+/* ---- MAIN GRID ---- */
+.eng-main{
+  display:grid;grid-template-columns:1fr 300px;gap:1rem;margin-bottom:1rem;
+}
+
+/* ---- SCHEMATIC PANEL ---- */
+.schematic-panel{
+  background:var(--panel);border:1px solid var(--border);
+  padding:1rem;position:relative;min-height:480px;
+}
+.schematic-label{
+  font-family:var(--font-heading);font-size:0.7rem;font-weight:600;
+  color:var(--cyan);letter-spacing:0.15em;text-transform:uppercase;
+  margin-bottom:0.75rem;opacity:0.6;
+}
+.schematic-viewport{
+  position:relative;width:100%;height:440px;
+}
+
+/* Ship SVG */
+.ship-svg{width:100%;height:100%;}
+.ship-outline{
+  fill:none;stroke:var(--cyan);stroke-width:1.2;
+  opacity:0.35;
+}
+.ship-outline-glow{
+  fill:none;stroke:var(--cyan);stroke-width:0.5;
+  opacity:0.15;filter:blur(3px);
+}
+.ship-grid-line{stroke:var(--border);stroke-width:0.3;opacity:0.4;}
+.ship-center-line{stroke:var(--cyan);stroke-width:0.4;opacity:0.15;stroke-dasharray:4 4;}
+.fore-label,.aft-label{
+  font-family:'Rajdhani',sans-serif;font-size:9px;
+  fill:var(--cyan);opacity:0.25;letter-spacing:0.2em;
+  text-anchor:middle;
+}
+
+/* ---- POWER FLOW TRACES ---- */
+.power-trace{
+  fill:none;stroke-width:2;stroke-linecap:square;
+  stroke-dasharray:8 4;
+  transition:stroke 0.4s ease,opacity 0.4s ease;
+}
+.power-trace-glow{
+  fill:none;stroke-width:6;stroke-linecap:square;
+  opacity:0;filter:blur(4px);
+  transition:opacity 0.3s ease;
+}
+/* Operational / powered — green flow */
+.power-trace.trace-operational{
+  stroke:var(--green);opacity:0.7;
+  animation:power-flow 1.5s linear infinite;
+}
+.power-trace-glow.trace-operational{stroke:var(--green);opacity:0.12;}
+
+/* Degraded — amber flow */
+.power-trace.trace-degraded{
+  stroke:var(--amber);opacity:0.7;
+  animation:power-flow 1.5s linear infinite;
+}
+.power-trace-glow.trace-degraded{stroke:var(--amber);opacity:0.12;}
+
+/* Damaged — red flow, slower */
+.power-trace.trace-damaged{
+  stroke:var(--red);opacity:0.6;
+  animation:power-flow 3s linear infinite;
+}
+.power-trace-glow.trace-damaged{stroke:var(--red);opacity:0.1;}
+
+/* Destroyed — red static with break, no flow */
+.power-trace.trace-destroyed{
+  stroke:var(--red);opacity:0.3;
+  stroke-dasharray:12 8;
+  animation:none;
+}
+
+/* Empty slot — dim grey dashed, no animation */
+.power-trace.trace-empty{
+  stroke:var(--border);opacity:0.25;
+  stroke-dasharray:4 8;
+  animation:none;
+}
+.power-trace-glow.trace-empty{opacity:0;}
+
+/* Hover / selected brightening */
+.power-trace.trace-highlight{
+  opacity:1 !important;
+  stroke-width:2.5;
+}
+.power-trace-glow.trace-highlight{
+  opacity:0.25 !important;
+}
+
+@keyframes power-flow{
+  to{stroke-dashoffset:-24;}
+}
+
+/* ---- REACTOR NODE ---- */
+.reactor-node{
+  fill:var(--cyan);opacity:0.9;
+  filter:url(#reactorGlow);
+}
+.reactor-node-ring{
+  fill:none;stroke:var(--cyan);stroke-width:1;
+  opacity:0.4;stroke-dasharray:3 2;
+  animation:reactor-spin 8s linear infinite;
+}
+.reactor-node-ring-outer{
+  fill:none;stroke:var(--cyan);stroke-width:0.5;
+  opacity:0.2;stroke-dasharray:2 4;
+  animation:reactor-spin-rev 12s linear infinite;
+}
+@keyframes reactor-spin{to{transform:rotate(360deg);transform-origin:250px 230px;}}
+@keyframes reactor-spin-rev{to{transform:rotate(-360deg);transform-origin:250px 230px;}}
+.reactor-label{
+  font-family:'Rajdhani',sans-serif;font-size:8px;
+  fill:var(--cyan);opacity:0.5;letter-spacing:0.15em;
+  text-anchor:middle;
+}
+
+/* Module connector nodes (endpoints on SVG) */
+.module-node{
+  fill:var(--panel);stroke:var(--green);stroke-width:1.5;
+  transition:all 0.3s ease;cursor:pointer;
+}
+.module-node.node-operational{stroke:var(--green);fill:rgba(102,187,106,0.15);}
+.module-node.node-degraded{stroke:var(--amber);fill:rgba(255,167,38,0.15);}
+.module-node.node-damaged{stroke:var(--red);fill:rgba(239,83,80,0.15);animation:node-pulse-red 0.8s ease-in-out infinite;}
+.module-node.node-destroyed{stroke:#5c1a1a;fill:rgba(92,26,26,0.2);}
+.module-node.node-empty{stroke:var(--border);fill:transparent;opacity:0.35;}
+.module-node.node-highlight{stroke:var(--cyan);fill:rgba(77,208,225,0.15);stroke-width:2;filter:url(#nodeGlow);}
+@keyframes node-pulse-red{0%,100%{opacity:1}50%{opacity:0.5}}
+
+/* Hull plating highlight */
+.hull-highlight{
+  fill:none;stroke:var(--green);stroke-width:1.5;
+  opacity:0;transition:opacity 0.3s ease;
+  stroke-dasharray:6 3;
+}
+.hull-highlight.visible{opacity:0.3;animation:hull-trace 4s linear infinite;}
+@keyframes hull-trace{0%{stroke-dashoffset:0}100%{stroke-dashoffset:-54}}
+
+/* Module Slots (overlay divs) */
+.module-slot{
+  position:absolute;display:flex;align-items:center;gap:6px;
+  cursor:pointer;padding:4px 8px;
+  border:1px solid transparent;border-radius:2px;
+  transition:all 0.2s ease;
+  z-index:2;
+}
+.module-slot:hover{
+  border-color:var(--cyan);background:rgba(77,208,225,0.06);
+}
+.module-slot.selected{
+  border-color:var(--cyan);background:rgba(77,208,225,0.1);
+  box-shadow:var(--glow-cyan);
+}
+.module-indicator{
+  width:8px;height:8px;border-radius:50%;flex-shrink:0;
+  border:1px solid var(--border);
+  transition:all 0.3s ease;
+}
+.module-label{
+  font-family:var(--font-heading);font-size:0.7rem;font-weight:600;
+  letter-spacing:0.08em;text-transform:uppercase;white-space:nowrap;
+  color:var(--text);transition:all 0.2s ease;
+}
+.module-slot:hover .module-label{color:#fff;}
+.module-slot.selected .module-label{color:var(--cyan);}
+
+/* Condition states for module indicators */
+.condition-operational .module-indicator{
+  background:var(--green);border-color:var(--green);
+  box-shadow:0 0 4px var(--green),0 0 8px rgba(102,187,106,0.2);
+}
+.condition-degraded .module-indicator{
+  background:var(--amber);border-color:var(--amber);
+  box-shadow:0 0 4px var(--amber),0 0 8px rgba(255,167,38,0.2);
+  animation:indicator-pulse 1.5s ease-in-out infinite;
+}
+.condition-damaged .module-indicator{
+  background:var(--red);border-color:var(--red);
+  box-shadow:0 0 4px var(--red),0 0 8px rgba(239,83,80,0.2);
+  animation:indicator-pulse 0.6s ease-in-out infinite;
+}
+.condition-destroyed .module-indicator{
+  background:#5c1a1a;border-color:#3a1111;box-shadow:none;
+}
+.condition-destroyed .module-label{
+  text-decoration:line-through;opacity:0.4;color:#5c1a1a;
+}
+.condition-empty .module-indicator{
+  background:transparent;border-color:var(--border);box-shadow:none;opacity:0.4;
+}
+.condition-empty .module-label{opacity:0.4;}
+
+/* ---- DETAIL PANEL ---- */
+.detail-panel{
+  background:var(--panel);border:1px solid var(--border);
+  padding:1rem;display:flex;flex-direction:column;
+}
+.detail-header{
+  font-family:var(--font-heading);font-size:0.7rem;font-weight:600;
+  color:var(--cyan);letter-spacing:0.15em;text-transform:uppercase;
+  margin-bottom:0.75rem;opacity:0.6;
+  padding-bottom:0.5rem;border-bottom:1px solid var(--border);
+}
+.detail-empty{
+  flex:1;display:flex;align-items:center;justify-content:center;
+  font-size:0.7rem;color:var(--text);opacity:0.3;
+  text-transform:uppercase;letter-spacing:0.1em;
+  text-align:center;line-height:1.8;
+}
+.detail-content{display:none;flex-direction:column;gap:0.6rem;flex:1;}
+.detail-content.active{display:flex;}
+.detail-row{
+  display:flex;justify-content:space-between;align-items:baseline;
+  padding:0.3rem 0;border-bottom:1px solid rgba(26,35,50,0.5);
+}
+.detail-key{
+  font-size:0.65rem;color:var(--text);opacity:0.5;
+  text-transform:uppercase;letter-spacing:0.1em;
+}
+.detail-value{
+  font-size:0.75rem;color:#fff;font-weight:500;text-align:right;
+  max-width:60%;
+}
+.detail-module-name{
+  font-family:var(--font-heading);font-size:1.2rem;font-weight:700;
+  color:#fff;letter-spacing:0.05em;margin-bottom:0.25rem;
+}
+.detail-slot-name{
+  font-size:0.65rem;color:var(--cyan);opacity:0.5;
+  text-transform:uppercase;letter-spacing:0.15em;margin-bottom:0.75rem;
+}
+.detail-condition-badge{
+  display:inline-block;padding:2px 8px;border-radius:2px;
+  font-size:0.65rem;font-weight:500;text-transform:uppercase;
+  letter-spacing:0.1em;
+}
+.badge-operational{background:rgba(102,187,106,0.15);color:var(--green);border:1px solid rgba(102,187,106,0.3);}
+.badge-degraded{background:rgba(255,167,38,0.15);color:var(--amber);border:1px solid rgba(255,167,38,0.3);}
+.badge-damaged{background:rgba(239,83,80,0.15);color:var(--red);border:1px solid rgba(239,83,80,0.3);}
+.badge-destroyed{background:rgba(239,83,80,0.08);color:#5c1a1a;border:1px solid #3a1111;}
+.badge-empty{background:rgba(176,184,200,0.08);color:var(--text);opacity:0.4;border:1px solid var(--border);}
+
+/* Power draw mini bar in detail panel */
+.detail-power-bar-wrap{margin-top:0.25rem;}
+.detail-power-bar{
+  width:100%;height:8px;background:rgba(255,255,255,0.04);
+  border:1px solid var(--border);position:relative;
+}
+.detail-power-fill{
+  height:100%;background:var(--green);transition:width 0.3s ease,background 0.3s ease;
+}
+.detail-power-fill.warn{background:var(--amber);}
+.detail-power-fill.crit{background:var(--red);}
+.detail-power-text{
+  font-size:0.6rem;color:var(--text);opacity:0.5;margin-top:3px;
+  display:flex;justify-content:space-between;
+}
+.peak-consumer{
+  font-size:0.55rem;color:var(--amber);text-transform:uppercase;
+  letter-spacing:0.08em;font-weight:500;margin-top:2px;
+}
+
+.detail-notes{
+  margin-top:auto;padding-top:0.5rem;border-top:1px solid var(--border);
+}
+.detail-notes-label{
+  font-size:0.6rem;color:var(--text);opacity:0.4;
+  text-transform:uppercase;letter-spacing:0.1em;margin-bottom:0.25rem;
+}
+.detail-notes-text{
+  font-size:0.7rem;color:var(--text);opacity:0.7;
+  line-height:1.5;font-style:italic;
+}
+
+/* ---- POWER BUDGET + REACTOR THERMAL (side by side) ---- */
+.power-thermal-row{
+  display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem;
+}
+.power-section{
+  background:var(--panel);border:1px solid var(--border);
+  padding:0.75rem 1rem;
+}
+.power-header{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:0.5rem;
+}
+.power-label{
+  font-family:var(--font-heading);font-size:0.85rem;font-weight:600;
+  color:var(--cyan);letter-spacing:0.12em;text-transform:uppercase;
+}
+.power-readout{
+  font-family:var(--font-body);font-size:0.75rem;
+  color:var(--text);letter-spacing:0.05em;
+}
+.power-readout .draw-val{font-weight:500;}
+.power-readout .draw-val.ok{color:var(--green);}
+.power-readout .draw-val.warn{color:var(--amber);}
+.power-readout .draw-val.crit{color:var(--red);}
+.power-bar{display:flex;gap:3px;height:22px;}
+.power-segment{
+  flex:1;border:1px solid var(--border);background:rgba(255,255,255,0.02);
+  position:relative;transition:all 0.3s ease;
+}
+.power-segment.filled-ok{
+  background:var(--green);border-color:var(--green);
+  box-shadow:0 0 4px rgba(102,187,106,0.3);
+}
+.power-segment.filled-warn{
+  background:var(--amber);border-color:var(--amber);
+  box-shadow:0 0 4px rgba(255,167,38,0.3);
+}
+.power-segment.filled-crit{
+  background:var(--red);border-color:var(--red);
+  box-shadow:0 0 4px rgba(239,83,80,0.3);
+  animation:seg-pulse 0.6s ease-in-out infinite alternate;
+}
+@keyframes seg-pulse{0%{opacity:0.7}100%{opacity:1}}
+
+/* Reactor Thermal */
+.thermal-section{
+  background:var(--panel);border:1px solid var(--border);
+  padding:0.75rem 1rem;
+}
+.thermal-header{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:0.5rem;
+}
+.thermal-label{
+  font-family:var(--font-heading);font-size:0.85rem;font-weight:600;
+  color:var(--cyan);letter-spacing:0.12em;text-transform:uppercase;
+}
+.thermal-readout{
+  font-family:var(--font-body);font-size:0.75rem;
+  color:var(--text);letter-spacing:0.05em;
+}
+.thermal-readout .thermal-val{font-weight:500;}
+.thermal-readout .thermal-val.cool{color:var(--green);}
+.thermal-readout .thermal-val.warm{color:var(--amber);}
+.thermal-readout .thermal-val.hot{color:var(--red);}
+.thermal-bar-wrap{
+  height:22px;background:rgba(255,255,255,0.02);
+  border:1px solid var(--border);position:relative;overflow:hidden;
+}
+.thermal-bar-fill{
+  height:100%;transition:width 0.4s ease,background 0.4s ease;
+  background:var(--green);
+  position:relative;
+}
+.thermal-bar-fill.warm{background:var(--amber);}
+.thermal-bar-fill.hot{background:var(--red);animation:thermal-pulse 0.8s ease-in-out infinite alternate;}
+@keyframes thermal-pulse{0%{opacity:0.7}100%{opacity:1}}
+.thermal-bar-fill::after{
+  content:'';position:absolute;right:0;top:0;bottom:0;width:2px;
+  background:#fff;opacity:0.4;
+}
+
+/* ---- DAMAGE LOG ---- */
+.damage-log{
+  background:var(--panel);border:1px solid var(--border);
+  padding:0.75rem 1rem;
+}
+.damage-log-header{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:0.5rem;
+}
+.damage-log-label{
+  font-family:var(--font-heading);font-size:0.7rem;font-weight:600;
+  color:var(--cyan);letter-spacing:0.15em;text-transform:uppercase;
+  opacity:0.6;
+}
+.damage-log-count{
+  font-size:0.6rem;color:var(--text);opacity:0.3;
+}
+.damage-summary{
+  display:flex;gap:1.5rem;margin-bottom:0.5rem;
+  font-size:0.6rem;text-transform:uppercase;letter-spacing:0.08em;
+}
+.summary-warnings{color:var(--amber);opacity:0.6;}
+.summary-critical{color:var(--red);opacity:0.6;}
+.summary-drift{color:var(--magenta);opacity:0.6;}
+.damage-log-area{
+  height:130px;overflow-y:auto;
+  scrollbar-width:thin;scrollbar-color:var(--border) transparent;
+}
+.damage-log-area::-webkit-scrollbar{width:4px;}
+.damage-log-area::-webkit-scrollbar-track{background:transparent;}
+.damage-log-area::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+.log-line{
+  font-size:0.7rem;line-height:1.6;color:var(--green);
+  padding:1px 0;border-bottom:1px solid rgba(26,35,50,0.3);
+  display:flex;align-items:baseline;gap:6px;
+}
+.log-line .timestamp{
+  color:var(--cyan);opacity:0.4;margin-right:0.5rem;
+  font-size:0.6rem;flex-shrink:0;
+}
+.log-line .log-icon{flex-shrink:0;width:12px;text-align:center;}
+.log-line.system{color:var(--amber);}
+.log-line.error{color:var(--red);}
+.log-line.magenta{color:var(--magenta);}
+.log-line.new-entry{animation:entry-flash 0.5s ease-out;}
+@keyframes entry-flash{
+  0%{background:rgba(77,208,225,0.15);}
+  100%{background:transparent;}
+}
+.log-empty{
+  font-size:0.65rem;color:var(--text);opacity:0.2;
+  text-transform:uppercase;letter-spacing:0.1em;
+  padding:2rem 0;text-align:center;
+}
+
+/* ---- FOOTER ---- */
+.eng-footer{
+  display:flex;align-items:center;justify-content:space-between;
+  padding-top:0.75rem;margin-top:0.5rem;
+  border-top:1px solid var(--border);
+  font-size:0.6rem;color:var(--text);opacity:0.25;
+  letter-spacing:0.08em;
+}
+.sync-status{display:flex;align-items:center;gap:0.4rem;}
+.sync-dot{
+  width:5px;height:5px;border-radius:50%;
+  background:var(--green);opacity:0.6;
+}
+.sync-dot.error{background:var(--red);}
+
+/* ---- RESPONSIVE ---- */
+@media(max-width:900px){
+  .eng-main{grid-template-columns:1fr;}
+  .schematic-viewport{height:360px;}
+  .health-matrix{grid-template-columns:repeat(2,1fr);}
+  .power-thermal-row{grid-template-columns:1fr;}
+}
+</style>
+</head>
+<body>
+
+<div class="eng-wrapper">
+
+  <!-- ======== HEADER ======== -->
+  <div class="eng-header">
+    <div class="eng-header-left">
+      <div class="eng-title">ENGINEERING</div>
+      <div class="eng-subtitle">Aubrey Systems Monitor</div>
+    </div>
+    <div class="status-cluster">
+      <div class="status-dot"></div>
+      <div class="status-label">Systems Online</div>
+    </div>
+  </div>
+
+  <!-- ======== SYSTEM HEALTH MATRIX ======== -->
+  <div class="health-matrix" id="healthMatrix">
+    <div class="health-cell hc-operational" data-target="slot-sensors">
+      <div class="h-dot"></div>
+      <div class="h-name">Engines</div>
+      <div class="h-status">OPERATIONAL</div>
+    </div>
+    <div class="health-cell hc-operational" data-target="slot-sensors">
+      <div class="h-dot"></div>
+      <div class="h-name">Sensors</div>
+      <div class="h-status">OPERATIONAL</div>
+    </div>
+    <div class="health-cell hc-operational" data-target="slot-hull">
+      <div class="h-dot"></div>
+      <div class="h-name">Hull</div>
+      <div class="h-status">OPERATIONAL</div>
+    </div>
+    <div class="health-cell hc-operational" data-target="slot-ftl">
+      <div class="h-dot"></div>
+      <div class="h-name">FTL</div>
+      <div class="h-status">OPERATIONAL</div>
+    </div>
+    <div class="health-cell hc-empty" data-target="slot-wp1">
+      <div class="h-dot"></div>
+      <div class="h-name">HP-1</div>
+      <div class="h-status">EMPTY</div>
+    </div>
+    <div class="health-cell hc-empty" data-target="slot-wp2">
+      <div class="h-dot"></div>
+      <div class="h-name">HP-2</div>
+      <div class="h-status">EMPTY</div>
+    </div>
+    <div class="health-cell hc-empty" data-target="slot-aux">
+      <div class="h-dot"></div>
+      <div class="h-name">AUX</div>
+      <div class="h-status">EMPTY</div>
+    </div>
+    <div class="health-cell hc-reactor" data-target="reactor">
+      <div class="h-dot"></div>
+      <div class="h-name">Reactor</div>
+      <div class="reactor-mini-bar"><div class="reactor-mini-fill" id="reactorMiniFill" style="width:0%"></div></div>
+      <div class="h-status" id="reactorMiniText">0/8</div>
+    </div>
+  </div>
+
+  <!-- ======== REACTOR WARNING ======== -->
+  <!-- DM: UPDATE REACTOR WARNING — Add/remove 'active' class to show/hide. -->
+  <div class="reactor-warning" id="reactorWarning">
+    <span class="warn-icon">&#9888;</span>
+    <span>REACTOR OVERLOAD — DRAW EXCEEDS OUTPUT — SHED LOAD IMMEDIATELY</span>
+    <span class="warn-icon">&#9888;</span>
+  </div>
+  <!-- /DM: END REACTOR WARNING -->
+
+  <!-- ======== MAIN GRID ======== -->
+  <div class="eng-main">
+
+    <!-- ---- SCHEMATIC ---- -->
+    <div class="schematic-panel">
+      <div class="schematic-label">Power Distribution Schematic — Top Down</div>
+      <div class="schematic-viewport" id="schematicViewport">
+
+        <!-- Ship SVG with Power Flow Lines -->
+        <svg class="ship-svg" viewBox="0 0 500 440" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <!-- Reactor glow filter -->
+            <filter id="reactorGlow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="blur"/>
+              <feMerge>
+                <feMergeNode in="blur"/>
+                <feMergeNode in="SourceGraphic"/>
+              </feMerge>
+            </filter>
+            <!-- Node glow filter -->
+            <filter id="nodeGlow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="blur"/>
+              <feMerge>
+                <feMergeNode in="blur"/>
+                <feMergeNode in="SourceGraphic"/>
+              </feMerge>
+            </filter>
+          </defs>
+
+          <!-- Grid lines -->
+          <line class="ship-grid-line" x1="250" y1="0" x2="250" y2="440"/>
+          <line class="ship-grid-line" x1="0" y1="220" x2="500" y2="220"/>
+          <line class="ship-grid-line" x1="125" y1="0" x2="125" y2="440"/>
+          <line class="ship-grid-line" x1="375" y1="0" x2="375" y2="440"/>
+          <line class="ship-grid-line" x1="0" y1="110" x2="500" y2="110"/>
+          <line class="ship-grid-line" x1="0" y1="330" x2="500" y2="330"/>
+
+          <!-- Center line -->
+          <line class="ship-center-line" x1="250" y1="20" x2="250" y2="420"/>
+
+          <!-- Ship outline — elongated wedge, nose at top -->
+          <!-- Glow layer -->
+          <path class="ship-outline-glow" d="
+            M 250 40
+            L 310 100
+            L 330 145
+            L 340 190
+            L 345 235
+            L 350 275
+            L 355 310
+            L 340 345
+            L 310 375
+            L 290 388
+            L 250 393
+            L 210 388
+            L 190 375
+            L 160 345
+            L 145 310
+            L 150 275
+            L 155 235
+            L 160 190
+            L 170 145
+            L 190 100
+            Z
+          "/>
+          <!-- Main outline -->
+          <path class="ship-outline" d="
+            M 250 40
+            L 310 100
+            L 330 145
+            L 340 190
+            L 345 235
+            L 350 275
+            L 355 310
+            L 340 345
+            L 310 375
+            L 290 388
+            L 250 393
+            L 210 388
+            L 190 375
+            L 160 345
+            L 145 310
+            L 150 275
+            L 155 235
+            L 160 190
+            L 170 145
+            L 190 100
+            Z
+          "/>
+
+          <!-- Engine nacelle outlines -->
+          <path class="ship-outline" d="M 185 325 L 170 345 L 165 385 L 185 395 L 205 385 L 200 345 Z" opacity="0.5"/>
+          <path class="ship-outline" d="M 315 325 L 300 345 L 295 385 L 315 395 L 335 385 L 330 345 Z" opacity="0.5"/>
+
+          <!-- Engine exhaust glow -->
+          <ellipse cx="185" cy="398" rx="12" ry="4" fill="var(--cyan)" opacity="0.08"/>
+          <ellipse cx="315" cy="398" rx="12" ry="4" fill="var(--cyan)" opacity="0.08"/>
+          <ellipse cx="250" cy="400" rx="15" ry="4" fill="var(--cyan)" opacity="0.05"/>
+
+          <!-- Hull plating highlight -->
+          <path class="hull-highlight" id="hullHighlight" d="
+            M 250 45
+            L 307 98
+            L 327 143
+            L 337 188
+            L 342 233
+            L 347 273
+            L 352 308
+            L 337 343
+            L 307 373
+            L 287 386
+            L 250 390
+            L 213 386
+            L 193 373
+            L 163 343
+            L 148 308
+            L 153 273
+            L 158 233
+            L 163 188
+            L 173 143
+            L 193 98
+            Z
+          "/>
+
+          <!-- ============================================================
+               POWER FLOW TRACES — PCB-style right-angle routing
+               Each module has a trace (main) + glow layer from reactor
+               ============================================================ -->
+
+          <!-- Reactor → Sensors (fore): reactor up, then straight to sensor node -->
+          <path class="power-trace-glow trace-sensors trace-operational" id="glowSensors"
+            d="M 250,230 L 250,170 L 250,70"/>
+          <path class="power-trace trace-sensors trace-operational" id="traceSensors"
+            d="M 250,230 L 250,170 L 250,70"/>
+
+          <!-- Reactor → Weapons HP1 (forward-left): left then up-left -->
+          <path class="power-trace-glow trace-wp1 trace-empty" id="glowWp1"
+            d="M 250,230 L 210,230 L 210,160 L 175,130"/>
+          <path class="power-trace trace-wp1 trace-empty" id="traceWp1"
+            d="M 250,230 L 210,230 L 210,160 L 175,130"/>
+
+          <!-- Reactor → Weapons HP2 (forward-right): right then up-right -->
+          <path class="power-trace-glow trace-wp2 trace-empty" id="glowWp2"
+            d="M 250,230 L 290,230 L 290,160 L 325,130"/>
+          <path class="power-trace trace-wp2 trace-empty" id="traceWp2"
+            d="M 250,230 L 290,230 L 290,160 L 325,130"/>
+
+          <!-- Reactor → FTL Drive (center-aft, short): straight down a bit -->
+          <path class="power-trace-glow trace-ftl trace-operational" id="glowFtl"
+            d="M 250,230 L 250,260"/>
+          <path class="power-trace trace-ftl trace-operational" id="traceFtl"
+            d="M 250,230 L 250,260"/>
+
+          <!-- Reactor → Hull Plating (distributed): branches left and right along hull -->
+          <path class="power-trace-glow trace-hull trace-operational" id="glowHull"
+            d="M 250,230 L 180,230 L 160,210"/>
+          <path class="power-trace trace-hull trace-operational" id="traceHull"
+            d="M 250,230 L 180,230 L 160,210"/>
+          <!-- Hull secondary branch (right side, visual only) -->
+          <path class="power-trace-glow trace-hull trace-operational" id="glowHull2"
+            d="M 250,230 L 320,230 L 340,210"/>
+          <path class="power-trace trace-hull trace-operational" id="traceHull2"
+            d="M 250,230 L 320,230 L 340,210"/>
+
+          <!-- Reactor → Auxiliary (center-aft): short down-left jog -->
+          <path class="power-trace-glow trace-aux trace-empty" id="glowAux"
+            d="M 250,230 L 250,300 L 250,310"/>
+          <path class="power-trace trace-aux trace-empty" id="traceAux"
+            d="M 250,230 L 250,300 L 250,310"/>
+
+          <!-- Reactor → Engines (aft): straight down long run -->
+          <path class="power-trace-glow trace-engines trace-operational" id="glowEngines"
+            d="M 250,230 L 250,310 L 250,370"/>
+          <path class="power-trace trace-engines trace-operational" id="traceEngines"
+            d="M 250,230 L 250,310 L 250,370"/>
+
+          <!-- ============================================================
+               MODULE ENDPOINT NODES (circles at trace endpoints)
+               ============================================================ -->
+          <circle class="module-node node-operational" id="nodeSensors" cx="250" cy="65" r="6"/>
+          <circle class="module-node node-empty" id="nodeWp1" cx="170" cy="125" r="6"/>
+          <circle class="module-node node-empty" id="nodeWp2" cx="330" cy="125" r="6"/>
+          <circle class="module-node node-operational" id="nodeFtl" cx="250" cy="265" r="6"/>
+          <circle class="module-node node-operational" id="nodeHull" cx="155" cy="205" r="6"/>
+          <circle class="module-node node-empty" id="nodeAux" cx="250" cy="315" r="6"/>
+          <circle class="module-node node-operational" id="nodeEngines" cx="250" cy="375" r="6"/>
+
+          <!-- ============================================================
+               REACTOR NODE (center)
+               ============================================================ -->
+          <circle class="reactor-node-ring-outer" id="reactorRingOuter" cx="250" cy="230" r="18"
+            style="transform-origin:250px 230px;"/>
+          <circle class="reactor-node-ring" id="reactorRing" cx="250" cy="230" r="12"
+            style="transform-origin:250px 230px;"/>
+          <circle class="reactor-node" id="reactorNode" cx="250" cy="230" r="6"/>
+          <text class="reactor-label" x="250" y="250">REACTOR</text>
+
+          <!-- Fore / Aft labels -->
+          <text class="fore-label" x="250" y="28">FORE</text>
+          <text class="aft-label" x="250" y="430">AFT</text>
+        </svg>
+
+        <!-- DM: UPDATE MODULES — Edit data attributes on module-slot divs. -->
+        <!-- Module Slot: Sensors (forward-center / nose) -->
+        <div class="module-slot condition-operational" id="moduleSlots"
+          style="top:30px;left:50%;transform:translateX(-50%);"
+          data-slot="Sensors"
+          data-slot-key="sensors"
+          data-module="Stock Scanner Array"
+          data-tier="—"
+          data-power="0"
+          data-condition="operational"
+          data-notes="Factory-default scanner package. Short range, low resolution. Gets the job done — barely.">
+          <div class="module-indicator"></div>
+          <div class="module-label">Sensors</div>
+        </div>
+
+        <!-- Module Slot: Weapons Hardpoint 1 (forward-left) -->
+        <div class="module-slot condition-empty"
+          style="top:95px;left:14%;"
+          data-slot="Weapons HP1"
+          data-slot-key="wp1"
+          data-module="Empty"
+          data-tier="—"
+          data-power="0"
+          data-condition="empty"
+          data-notes="Forward-left hardpoint. Universal mount — accepts ballistic, energy, or missile racks.">
+          <div class="module-indicator"></div>
+          <div class="module-label">Wpn HP1</div>
+        </div>
+
+        <!-- Module Slot: Weapons Hardpoint 2 (forward-right) -->
+        <div class="module-slot condition-empty"
+          style="top:95px;right:14%;"
+          data-slot="Weapons HP2"
+          data-slot-key="wp2"
+          data-module="Empty"
+          data-tier="—"
+          data-power="0"
+          data-condition="empty"
+          data-notes="Forward-right hardpoint. Universal mount — accepts ballistic, energy, or missile racks.">
+          <div class="module-indicator"></div>
+          <div class="module-label">Wpn HP2</div>
+        </div>
+
+        <!-- Module Slot: FTL Drive (center) -->
+        <div class="module-slot condition-operational"
+          style="top:240px;left:50%;transform:translateX(-50%);"
+          data-slot="FTL Drive"
+          data-slot-key="ftl"
+          data-module="Stock Blink Drive"
+          data-tier="—"
+          data-power="0"
+          data-condition="operational"
+          data-notes="Standard short-hop FTL. 2-jump range before cooldown. Draws from capacitor bank, not sustained reactor output.">
+          <div class="module-indicator"></div>
+          <div class="module-label">FTL Drive</div>
+        </div>
+
+        <!-- Module Slot: Hull Plating (distributed) -->
+        <div class="module-slot condition-operational"
+          style="top:170px;left:5%;"
+          data-slot="Hull Plating"
+          data-slot-key="hull"
+          data-module="Stock Hull Plating"
+          data-tier="—"
+          data-power="0"
+          data-condition="operational"
+          data-notes="Factory composite hull. Stops micrometeorites and light arms. Not rated for sustained military fire.">
+          <div class="module-indicator"></div>
+          <div class="module-label">Hull</div>
+        </div>
+
+        <!-- Module Slot: Auxiliary (center-aft) -->
+        <div class="module-slot condition-empty"
+          style="top:290px;left:50%;transform:translateX(-50%);"
+          data-slot="Auxiliary"
+          data-slot-key="aux"
+          data-module="Empty"
+          data-tier="—"
+          data-power="0"
+          data-condition="empty"
+          data-notes="Aux bay. Accepts utility modules: ECM suite, repair drones, cargo optimizer, tractor beam.">
+          <div class="module-indicator"></div>
+          <div class="module-label">Auxiliary</div>
+        </div>
+
+        <!-- Module Slot: Engines (aft/bottom) -->
+        <div class="module-slot condition-operational"
+          style="top:352px;left:50%;transform:translateX(-50%);"
+          data-slot="Engines"
+          data-slot-key="engines"
+          data-module="Stock Thruster Package"
+          data-tier="—"
+          data-power="0"
+          data-condition="operational"
+          data-notes="Baseline maneuvering thrusters. Adequate for civilian transit. Not winning any races.">
+          <div class="module-indicator"></div>
+          <div class="module-label">Engines</div>
+        </div>
+        <!-- /DM: END MODULES -->
+
+      </div>
+    </div>
+
+    <!-- ---- DETAIL PANEL ---- -->
+    <div class="detail-panel" id="detailPanel">
+      <div class="detail-header">Module Detail</div>
+      <div class="detail-empty" id="detailEmpty">
+        Select a module slot<br>to inspect
+      </div>
+      <div class="detail-content" id="detailContent">
+        <div class="detail-module-name" id="detailModuleName">—</div>
+        <div class="detail-slot-name" id="detailSlotName">—</div>
+        <div class="detail-row">
+          <div class="detail-key">Status</div>
+          <div class="detail-value"><span class="detail-condition-badge" id="detailCondition">—</span></div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">Tier</div>
+          <div class="detail-value" id="detailTier">—</div>
+        </div>
+        <div class="detail-row">
+          <div class="detail-key">Power Draw</div>
+          <div class="detail-value" id="detailPower">—</div>
+        </div>
+        <div class="detail-power-bar-wrap" id="detailPowerBarWrap" style="display:none;">
+          <div class="detail-power-bar">
+            <div class="detail-power-fill" id="detailPowerFill" style="width:0%"></div>
+          </div>
+          <div class="detail-power-text">
+            <span id="detailPowerLabel">0 of 8 PU</span>
+            <span id="detailPowerPct">0%</span>
+          </div>
+          <div class="peak-consumer" id="peakConsumer" style="display:none;">&#9889; PEAK CONSUMER</div>
+        </div>
+        <div class="detail-notes">
+          <div class="detail-notes-label">Engineering Notes</div>
+          <div class="detail-notes-text" id="detailNotes">—</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ======== POWER BUDGET + REACTOR THERMAL ======== -->
+  <div class="power-thermal-row">
+
+    <!-- DM: UPDATE POWER — Edit data-output on #powerBudget if reactor upgraded. -->
+    <div class="power-section" id="powerBudget" data-output="8">
+      <div class="power-header">
+        <div class="power-label">Power Budget</div>
+        <div class="power-readout">
+          DRAW: <span class="draw-val ok" id="drawDisplay">0</span> / <span id="outputDisplay">8</span> PU
+        </div>
+      </div>
+      <div class="power-bar" id="powerBar">
+        <div class="power-segment"></div>
+        <div class="power-segment"></div>
+        <div class="power-segment"></div>
+        <div class="power-segment"></div>
+        <div class="power-segment"></div>
+        <div class="power-segment"></div>
+        <div class="power-segment"></div>
+        <div class="power-segment"></div>
+      </div>
+    </div>
+    <!-- /DM: END POWER -->
+
+    <!-- DM: UPDATE REACTOR THERMAL — Edit data-thermal (0-100) on #reactorThermal. 100 = cool, 0 = overheating. -->
+    <div class="thermal-section" id="reactorThermal" data-thermal="100">
+      <div class="thermal-header">
+        <div class="thermal-label">Reactor Thermal</div>
+        <div class="thermal-readout">
+          THERMAL: <span class="thermal-val cool" id="thermalDisplay">NOMINAL</span>
+        </div>
+      </div>
+      <div class="thermal-bar-wrap">
+        <div class="thermal-bar-fill" id="thermalBarFill" style="width:100%"></div>
+      </div>
+    </div>
+    <!-- /DM: END REACTOR THERMAL -->
+
+  </div>
+
+  <!-- ======== DAMAGE LOG ======== -->
+  <!-- DM: UPDATE DAMAGE LOG — Append log-line divs inside #damageLogArea. Classes: (default)=info/green, system=warning/amber, error=critical/red, magenta=drift. -->
+  <div class="damage-log" id="damageLog">
+    <div class="damage-log-header">
+      <div class="damage-log-label">Damage Log</div>
+      <div class="damage-log-count" id="logCount">0 entries</div>
+    </div>
+    <div class="damage-summary" id="damageSummary">
+      <span class="summary-warnings" id="summaryWarnings">0 WARNINGS</span>
+      <span class="summary-critical" id="summaryCritical">0 CRITICAL</span>
+      <span class="summary-drift" id="summaryDrift">0 DRIFT</span>
+    </div>
+    <div class="damage-log-area" id="damageLogArea">
+      <div class="log-empty">No damage events recorded</div>
+    </div>
+  </div>
+  <!-- /DM: END DAMAGE LOG -->
+
+  <!-- ======== FOOTER ======== -->
+  <div class="eng-footer">
+    <div>AUBREY v2.4.1 — Engineering Subsystem</div>
+    <div class="sync-status">
+      <div class="sync-dot" id="syncDot"></div>
+      <span id="syncLabel">Synced</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ============================================================
+   ENGINEERING DISPLAY — LOGIC v2.0
+   Power Flow + System Health + Thermal Management
+   ============================================================ */
+(function(){
+  'use strict';
+
+  // ---- REFERENCES ----
+  var powerBudget    = document.getElementById('powerBudget');
+  var powerBar       = document.getElementById('powerBar');
+  var drawDisplay    = document.getElementById('drawDisplay');
+  var outputDisplay  = document.getElementById('outputDisplay');
+  var reactorWarning = document.getElementById('reactorWarning');
+  var detailPanel    = document.getElementById('detailPanel');
+  var detailEmpty    = document.getElementById('detailEmpty');
+  var detailContent  = document.getElementById('detailContent');
+  var hullHighlight  = document.getElementById('hullHighlight');
+  var damageLogArea  = document.getElementById('damageLogArea');
+  var logCount       = document.getElementById('logCount');
+  var syncDot        = document.getElementById('syncDot');
+  var syncLabel      = document.getElementById('syncLabel');
+  var reactorThermal = document.getElementById('reactorThermal');
+  var thermalBarFill = document.getElementById('thermalBarFill');
+  var thermalDisplay = document.getElementById('thermalDisplay');
+  var reactorNode    = document.getElementById('reactorNode');
+  var reactorRing    = document.getElementById('reactorRing');
+  var reactorRingOuter = document.getElementById('reactorRingOuter');
+  var reactorMiniFill = document.getElementById('reactorMiniFill');
+  var reactorMiniText = document.getElementById('reactorMiniText');
+  var healthMatrix   = document.getElementById('healthMatrix');
+
+  var selectedSlot = null;
+
+  // ---- SLOT KEY MAPPING for traces/nodes ----
+  var slotTraceMap = {
+    'sensors':  {traces:['traceSensors'],  glows:['glowSensors'],  node:'nodeSensors'},
+    'wp1':      {traces:['traceWp1'],      glows:['glowWp1'],      node:'nodeWp1'},
+    'wp2':      {traces:['traceWp2'],      glows:['glowWp2'],      node:'nodeWp2'},
+    'ftl':      {traces:['traceFtl'],       glows:['glowFtl'],       node:'nodeFtl'},
+    'hull':     {traces:['traceHull','traceHull2'], glows:['glowHull','glowHull2'], node:'nodeHull'},
+    'aux':      {traces:['traceAux'],       glows:['glowAux'],       node:'nodeAux'},
+    'engines':  {traces:['traceEngines'],   glows:['glowEngines'],   node:'nodeEngines'}
+  };
+
+  // ---- HEALTH MATRIX cell order matches slot order ----
+  var healthSlotKeys = ['engines','sensors','hull','ftl','wp1','wp2','aux'];
+
+  // ---- POWER CALCULATION ----
+  function recalcPower(){
+    var slots = document.querySelectorAll('.module-slot');
+    var output = parseInt(powerBudget.dataset.output) || 8;
+    var draw = 0;
+    var maxDraw = 0;
+    var maxDrawSlot = null;
+
+    slots.forEach(function(s){
+      var pw = parseInt(s.dataset.power) || 0;
+      draw += pw;
+      if(pw > maxDraw){maxDraw = pw; maxDrawSlot = s;}
+    });
+
+    outputDisplay.textContent = output;
+    drawDisplay.textContent = draw;
+
+    // Color class — FIXED: draw > output = crit, draw === output = warn, draw < output = ok
+    drawDisplay.className = 'draw-val';
+    if(draw > output){
+      drawDisplay.classList.add('crit');
+    } else if(draw === output){
+      drawDisplay.classList.add('warn');
+    } else {
+      drawDisplay.classList.add('ok');
+    }
+
+    // Power bar segments
+    var segments = powerBar.querySelectorAll('.power-segment');
+    segments.forEach(function(seg, i){
+      seg.className = 'power-segment';
+      if(i < draw){
+        if(draw > output){
+          seg.classList.add('filled-crit');
+        } else if(draw === output){
+          seg.classList.add('filled-warn');
+        } else {
+          seg.classList.add('filled-ok');
+        }
+      }
+    });
+
+    // Reactor warning
+    if(draw > output){
+      reactorWarning.classList.add('active');
+    } else {
+      reactorWarning.classList.remove('active');
+    }
+
+    // Reactor node glow intensity based on draw/output
+    var loadPct = output > 0 ? (draw / output) : 0;
+    var glowStd = 2 + loadPct * 6;
+    var nodeR = 4 + loadPct * 4;
+    reactorNode.setAttribute('r', nodeR.toFixed(1));
+
+    // Reactor mini bar in health matrix
+    var miniPct = output > 0 ? Math.min((draw / output) * 100, 100) : 0;
+    reactorMiniFill.style.width = miniPct + '%';
+    reactorMiniFill.className = 'reactor-mini-fill';
+    if(draw > output) reactorMiniFill.classList.add('crit');
+    else if(draw === output) reactorMiniFill.classList.add('warn');
+    reactorMiniText.textContent = draw + '/' + output;
+
+    // Update power flow trace colors
+    updateTraceColors();
+
+    // Update health matrix
+    updateHealthMatrix();
+
+    // Update detail panel if selected (for peak consumer etc)
+    if(selectedSlot){
+      updateDetailPowerBar(selectedSlot, draw, output, maxDrawSlot);
+    }
+
+    // Store for detail panel use
+    window._engState = {draw:draw, output:output, maxDrawSlot:maxDrawSlot};
+  }
+
+  // ---- UPDATE POWER FLOW TRACE COLORS ----
+  function updateTraceColors(){
+    var slots = document.querySelectorAll('.module-slot');
+    slots.forEach(function(s){
+      var key = s.dataset.slotKey;
+      var cond = s.dataset.condition;
+      var mapping = slotTraceMap[key];
+      if(!mapping) return;
+
+      var traceClass = 'trace-' + cond;
+
+      // Update traces
+      mapping.traces.forEach(function(id){
+        var el = document.getElementById(id);
+        if(!el) return;
+        // Remove all condition classes
+        el.classList.remove('trace-operational','trace-degraded','trace-damaged','trace-destroyed','trace-empty');
+        el.classList.add(traceClass);
+      });
+      // Update glows
+      mapping.glows.forEach(function(id){
+        var el = document.getElementById(id);
+        if(!el) return;
+        el.classList.remove('trace-operational','trace-degraded','trace-damaged','trace-destroyed','trace-empty');
+        el.classList.add(traceClass);
+      });
+      // Update node
+      var node = document.getElementById(mapping.node);
+      if(node){
+        node.classList.remove('node-operational','node-degraded','node-damaged','node-destroyed','node-empty');
+        node.classList.add('node-' + cond);
+      }
+    });
+  }
+
+  // ---- HIGHLIGHT TRACE on hover/select ----
+  function highlightTrace(slotKey, on){
+    var mapping = slotTraceMap[slotKey];
+    if(!mapping) return;
+    mapping.traces.forEach(function(id){
+      var el = document.getElementById(id);
+      if(el){
+        if(on) el.classList.add('trace-highlight');
+        else el.classList.remove('trace-highlight');
+      }
+    });
+    mapping.glows.forEach(function(id){
+      var el = document.getElementById(id);
+      if(el){
+        if(on) el.classList.add('trace-highlight');
+        else el.classList.remove('trace-highlight');
+      }
+    });
+    var node = document.getElementById(mapping.node);
+    if(node){
+      if(on) node.classList.add('node-highlight');
+      else node.classList.remove('node-highlight');
+    }
+  }
+
+  // ---- UPDATE HEALTH MATRIX ----
+  function updateHealthMatrix(){
+    var cells = healthMatrix.querySelectorAll('.health-cell');
+    var slots = document.querySelectorAll('.module-slot');
+
+    // Map slot keys to their data
+    var slotData = {};
+    slots.forEach(function(s){
+      slotData[s.dataset.slotKey] = s;
+    });
+
+    healthSlotKeys.forEach(function(key, i){
+      var cell = cells[i];
+      if(!cell || !slotData[key]) return;
+      var s = slotData[key];
+      var cond = s.dataset.condition;
+
+      // Update class
+      cell.className = 'health-cell hc-' + cond;
+      if(selectedSlot && selectedSlot.dataset.slotKey === key){
+        cell.classList.add('selected');
+      }
+
+      // Update status text
+      var statusEl = cell.querySelector('.h-status');
+      if(statusEl){
+        statusEl.textContent = cond.toUpperCase();
+      }
+
+      // Update name
+      var nameEl = cell.querySelector('.h-name');
+      if(nameEl){
+        var names = {sensors:'Sensors',wp1:'HP-1',wp2:'HP-2',ftl:'FTL',hull:'Hull',aux:'AUX',engines:'Engines'};
+        nameEl.textContent = names[key] || key.toUpperCase();
+      }
+    });
+  }
+
+  // ---- THERMAL DISPLAY ----
+  function updateThermal(){
+    var thermal = parseInt(reactorThermal.dataset.thermal);
+    if(isNaN(thermal)) thermal = 100;
+    thermal = Math.max(0, Math.min(100, thermal));
+
+    thermalBarFill.style.width = thermal + '%';
+    thermalBarFill.className = 'thermal-bar-fill';
+    thermalDisplay.className = 'thermal-val';
+
+    if(thermal > 50){
+      thermalDisplay.textContent = 'NOMINAL';
+      thermalDisplay.classList.add('cool');
+    } else if(thermal > 25){
+      thermalDisplay.textContent = 'WARNING';
+      thermalDisplay.classList.add('warm');
+      thermalBarFill.classList.add('warm');
+    } else {
+      thermalDisplay.textContent = 'CRITICAL';
+      thermalDisplay.classList.add('hot');
+      thermalBarFill.classList.add('hot');
+    }
+  }
+
+  // ---- MODULE SELECTION ----
+  function selectModule(slot){
+    // Deselect previous
+    document.querySelectorAll('.module-slot').forEach(function(s){
+      s.classList.remove('selected');
+      highlightTrace(s.dataset.slotKey, false);
+    });
+    hullHighlight.classList.remove('visible');
+    // Deselect health matrix
+    healthMatrix.querySelectorAll('.health-cell').forEach(function(c){c.classList.remove('selected');});
+
+    if(selectedSlot === slot){
+      selectedSlot = null;
+      detailEmpty.style.display = '';
+      detailContent.classList.remove('active');
+      return;
+    }
+
+    selectedSlot = slot;
+    slot.classList.add('selected');
+    highlightTrace(slot.dataset.slotKey, true);
+
+    // Hull plating special highlight
+    if(slot.dataset.slot === 'Hull Plating'){
+      hullHighlight.classList.add('visible');
+    }
+
+    // Highlight health matrix cell
+    var hIdx = healthSlotKeys.indexOf(slot.dataset.slotKey);
+    if(hIdx >= 0){
+      var hCells = healthMatrix.querySelectorAll('.health-cell');
+      if(hCells[hIdx]) hCells[hIdx].classList.add('selected');
+    }
+
+    // Populate detail panel
+    detailEmpty.style.display = 'none';
+    detailContent.classList.add('active');
+
+    var condColor = {operational:'var(--green)',degraded:'var(--amber)',damaged:'var(--red)',destroyed:'#5c1a1a',empty:'var(--text)'};
+    var nameEl = document.getElementById('detailModuleName');
+    nameEl.textContent = slot.dataset.module;
+    nameEl.style.color = condColor[slot.dataset.condition] || '#fff';
+
+    document.getElementById('detailSlotName').textContent = slot.dataset.slot;
+
+    var cond = slot.dataset.condition;
+    var badge = document.getElementById('detailCondition');
+    badge.textContent = cond.toUpperCase();
+    badge.className = 'detail-condition-badge badge-' + cond;
+
+    document.getElementById('detailTier').textContent = slot.dataset.tier;
+
+    var pw = parseInt(slot.dataset.power) || 0;
+    document.getElementById('detailPower').textContent = pw > 0 ? pw + ' PU' : '0 PU (passive)';
+
+    // Power bar
+    var state = window._engState || {draw:0, output:8, maxDrawSlot:null};
+    updateDetailPowerBar(slot, state.draw, state.output, state.maxDrawSlot);
+
+    document.getElementById('detailNotes').textContent = slot.dataset.notes || '—';
+  }
+
+  function updateDetailPowerBar(slot, draw, output, maxDrawSlot){
+    var pw = parseInt(slot.dataset.power) || 0;
+    var wrap = document.getElementById('detailPowerBarWrap');
+    var fill = document.getElementById('detailPowerFill');
+    var label = document.getElementById('detailPowerLabel');
+    var pct = document.getElementById('detailPowerPct');
+    var peak = document.getElementById('peakConsumer');
+
+    if(pw > 0 && output > 0){
+      wrap.style.display = 'block';
+      var pctVal = (pw / output) * 100;
+      fill.style.width = Math.min(pctVal, 100) + '%';
+      fill.className = 'detail-power-fill';
+      if(draw > output) fill.classList.add('crit');
+      else if(draw === output) fill.classList.add('warn');
+      label.textContent = pw + ' of ' + output + ' PU';
+      pct.textContent = Math.round(pctVal) + '%';
+
+      // Peak consumer
+      if(maxDrawSlot === slot && pw > 0){
+        peak.style.display = 'block';
+      } else {
+        peak.style.display = 'none';
+      }
+    } else {
+      wrap.style.display = 'none';
+      peak.style.display = 'none';
+    }
+  }
+
+  // ---- BIND SLOT EVENTS ----
+  function bindSlots(){
+    document.querySelectorAll('.module-slot').forEach(function(slot){
+      slot.addEventListener('click', function(e){
+        e.stopPropagation();
+        selectModule(slot);
+      });
+      slot.addEventListener('mouseenter', function(){
+        if(selectedSlot !== slot){
+          highlightTrace(slot.dataset.slotKey, true);
+        }
+      });
+      slot.addEventListener('mouseleave', function(){
+        if(selectedSlot !== slot){
+          highlightTrace(slot.dataset.slotKey, false);
+        }
+      });
+    });
+  }
+
+  // ---- BIND HEALTH MATRIX CLICKS ----
+  function bindHealthMatrix(){
+    var cells = healthMatrix.querySelectorAll('.health-cell');
+    cells.forEach(function(cell, i){
+      cell.addEventListener('click', function(e){
+        e.stopPropagation();
+        if(i < healthSlotKeys.length){
+          var key = healthSlotKeys[i];
+          var slot = document.querySelector('.module-slot[data-slot-key="'+key+'"]');
+          if(slot) selectModule(slot);
+        }
+      });
+    });
+  }
+
+  // Click outside to deselect
+  document.addEventListener('click', function(){
+    if(selectedSlot){
+      highlightTrace(selectedSlot.dataset.slotKey, false);
+      selectedSlot.classList.remove('selected');
+      selectedSlot = null;
+      hullHighlight.classList.remove('visible');
+      detailEmpty.style.display = '';
+      detailContent.classList.remove('active');
+      healthMatrix.querySelectorAll('.health-cell').forEach(function(c){c.classList.remove('selected');});
+    }
+  });
+
+  // ---- DAMAGE LOG COUNT + SUMMARY ----
+  function updateLogCount(){
+    var lines = damageLogArea.querySelectorAll('.log-line');
+    logCount.textContent = lines.length + ' entr' + (lines.length === 1 ? 'y' : 'ies');
+
+    // Summary counts
+    var warnings = damageLogArea.querySelectorAll('.log-line.system').length;
+    var critical = damageLogArea.querySelectorAll('.log-line.error').length;
+    var drift = damageLogArea.querySelectorAll('.log-line.magenta').length;
+
+    document.getElementById('summaryWarnings').textContent = warnings + ' WARNING' + (warnings !== 1 ? 'S' : '');
+    document.getElementById('summaryCritical').textContent = critical + ' CRITICAL';
+    document.getElementById('summaryDrift').textContent = drift + ' DRIFT';
+
+    // Show/hide summary opacity based on counts
+    document.getElementById('summaryWarnings').style.opacity = warnings > 0 ? '1' : '0.4';
+    document.getElementById('summaryCritical').style.opacity = critical > 0 ? '1' : '0.4';
+    document.getElementById('summaryDrift').style.opacity = drift > 0 ? '1' : '0.4';
+  }
+
+  // Auto-scroll damage log to bottom
+  function scrollLogToBottom(){
+    damageLogArea.scrollTop = damageLogArea.scrollHeight;
+  }
+
+  // ---- AUTO-SYNC (30s XHR polling) ----
+  var syncInterval = 30000;
+  var syncBackoff = 1;
+  var syncTimer = null;
+
+  function syncEngineering(){
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', window.location.href + '?t=' + Date.now(), true);
+    xhr.timeout = 10000;
+    xhr.onload = function(){
+      if(xhr.status === 200){
+        syncBackoff = 1;
+        syncDot.classList.remove('error');
+        syncLabel.textContent = 'Synced';
+
+        var parser = new DOMParser();
+        var doc = parser.parseFromString(xhr.responseText, 'text/html');
+
+        // Sync module slots
+        var newSlots = doc.querySelectorAll('.module-slot');
+        var oldSlots = document.querySelectorAll('.module-slot');
+        if(newSlots.length === oldSlots.length){
+          newSlots.forEach(function(ns, i){
+            var os = oldSlots[i];
+            // Update data attributes
+            ['slot','slotKey','module','tier','power','condition','notes'].forEach(function(attr){
+              if(ns.dataset[attr] !== undefined) os.dataset[attr] = ns.dataset[attr];
+            });
+            // Update condition class
+            os.className = 'module-slot condition-' + ns.dataset.condition;
+            if(selectedSlot === os) os.classList.add('selected');
+          });
+        }
+
+        // Sync power budget
+        var newPB = doc.getElementById('powerBudget');
+        if(newPB) powerBudget.dataset.output = newPB.dataset.output;
+
+        // Sync reactor thermal
+        var newThermal = doc.getElementById('reactorThermal');
+        if(newThermal) reactorThermal.dataset.thermal = newThermal.dataset.thermal;
+
+        // Sync damage log
+        var newLog = doc.getElementById('damageLogArea');
+        var oldLogHTML = damageLogArea.innerHTML;
+        if(newLog && newLog.innerHTML !== oldLogHTML){
+          damageLogArea.innerHTML = newLog.innerHTML;
+          scrollLogToBottom();
+        }
+
+        // Sync reactor warning
+        var newWarn = doc.getElementById('reactorWarning');
+        if(newWarn){
+          if(newWarn.classList.contains('active')){
+            reactorWarning.classList.add('active');
+          }
+        }
+
+        // Recalculate everything
+        recalcPower();
+        updateThermal();
+        updateLogCount();
+
+        // If a slot was selected, refresh detail
+        if(selectedSlot){
+          selectModule(selectedSlot);
+          selectedSlot.classList.add('selected');
+        }
+      }
+    };
+    xhr.onerror = xhr.ontimeout = function(){
+      syncDot.classList.add('error');
+      syncLabel.textContent = 'Offline';
+      syncBackoff = Math.min(syncBackoff * 2, 8);
+    };
+    xhr.send();
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncEngineering, syncInterval * syncBackoff);
+  }
+
+  // ---- INIT ----
+  bindSlots();
+  bindHealthMatrix();
+  recalcPower();
+  updateThermal();
+  updateLogCount();
+  scrollLogToBottom();
+  syncTimer = setTimeout(syncEngineering, syncInterval);
+
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Star Chart — Aubrey Nav System</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --cyan:#4dd0e1;--magenta:#ab47bc;--amber:#ffa726;
+  --red:#ef5350;--green:#66bb6a;--bg:#0a0e14;
+  --panel:#0d1117;--border:#1a2332;--text:#b0b8c8;
+  --glow-cyan:0 0 8px #4dd0e188,0 0 20px #4dd0e144;
+  --glow-magenta:0 0 8px #ab47bc88,0 0 20px #ab47bc44;
+  --font-heading:'Rajdhani',sans-serif;
+  --font-body:'IBM Plex Mono',monospace;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+html,body{
+  height:100%;overflow:hidden;
+  background:var(--bg);color:var(--text);
+  font-family:var(--font-body);font-size:13px;
+}
+
+/* ── Scanlines ── */
+body::after{
+  content:'';position:fixed;inset:0;z-index:9999;pointer-events:none;
+  background:repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.08) 2px,
+    rgba(0,0,0,0.08) 4px
+  );
+}
+
+/* ── Star field background ── */
+#starfield{
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+}
+
+/* ── Layout ── */
+#app{
+  display:grid;
+  grid-template-rows:48px 1fr 28px;
+  grid-template-columns:1fr 280px;
+  height:100vh;position:relative;z-index:1;
+}
+
+/* ── Header ── */
+#header{
+  grid-column:1/-1;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 20px;
+  background:var(--panel);
+  border-bottom:1px solid var(--border);
+}
+#header .title{
+  font-family:var(--font-heading);font-weight:700;font-size:20px;
+  color:var(--cyan);letter-spacing:3px;text-transform:uppercase;
+}
+#header .subtitle{
+  font-size:10px;letter-spacing:2px;color:var(--text);opacity:0.5;
+  margin-left:14px;text-transform:uppercase;
+}
+#header .status{
+  display:flex;align-items:center;gap:8px;font-size:10px;
+  letter-spacing:1px;text-transform:uppercase;color:var(--text);opacity:0.6;
+}
+#header .status-dot{
+  width:6px;height:6px;border-radius:50%;
+  background:var(--green);
+  box-shadow:0 0 6px var(--green);
+  animation:pulse-dot 2s ease-in-out infinite;
+}
+@keyframes pulse-dot{0%,100%{opacity:1;}50%{opacity:0.4;}}
+
+/* ── Legend ── */
+#legend{
+  position:absolute;top:60px;left:12px;z-index:10;
+  background:rgba(13,17,23,0.92);border:1px solid var(--border);
+  border-radius:4px;padding:10px 14px;
+  font-size:10px;letter-spacing:0.5px;
+}
+#legend h3{
+  font-family:var(--font-heading);font-weight:600;font-size:11px;
+  color:var(--cyan);letter-spacing:2px;text-transform:uppercase;
+  margin-bottom:8px;
+}
+.legend-section{margin-bottom:8px;}
+.legend-section:last-child{margin-bottom:0;}
+.legend-label{color:var(--text);opacity:0.5;font-size:9px;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px;}
+.legend-row{display:flex;align-items:center;gap:8px;margin-bottom:3px;}
+.legend-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.legend-line{width:20px;height:0;flex-shrink:0;}
+.legend-line.standard{border-top:1px solid var(--cyan);opacity:0.5;}
+.legend-line.builder{border-top:2px dashed var(--magenta);opacity:0.7;}
+.legend-line.restricted{border-top:1px dotted var(--amber);opacity:0.6;}
+.legend-line.uncharted{border-top:1px dotted #ffffff;opacity:0.25;}
+
+.legend-toggle{
+  background:none;border:none;color:var(--text);
+  cursor:pointer;font-size:10px;float:right;
+  padding:0 4px;opacity:0.5;transition:opacity 0.2s;
+}
+.legend-toggle:hover{opacity:1;}
+#legend.collapsed .legend-content{display:none;}
+#legend.collapsed .legend-toggle{transform:rotate(-90deg);}
+
+/* ── Map Container ── */
+#mapContainer{
+  position:relative;overflow:hidden;
+  background:transparent;
+}
+
+#mapInner{
+  position:relative;width:100%;height:100%;
+}
+
+/* ── FTL Corridors SVG ── */
+#corridorSvg{
+  position:absolute;inset:0;width:100%;height:100%;
+  z-index:1;pointer-events:none;
+}
+.corridor-standard{stroke:var(--cyan);stroke-width:1;opacity:0.35;}
+.corridor-builder{
+  stroke:var(--magenta);stroke-width:2;opacity:0.6;
+  stroke-dasharray:8 6;
+  animation:builder-flow 3s linear infinite;
+}
+@keyframes builder-flow{to{stroke-dashoffset:-28;}}
+.corridor-restricted{stroke:var(--amber);stroke-width:1;opacity:0.45;stroke-dasharray:3 5;}
+.corridor-uncharted{stroke:#ffffff;stroke-width:1;opacity:0.18;stroke-dasharray:2 6;}
+
+/* ── Fog of War ── */
+.fog-region{
+  position:absolute;z-index:5;pointer-events:none;
+  background:rgba(10,14,20,0.85);
+  backdrop-filter:blur(3px);
+  -webkit-backdrop-filter:blur(3px);
+  transition:opacity 1.5s ease;
+}
+.fog-region.revealed{opacity:0;pointer-events:none;}
+
+/* ── Star Systems ── */
+.star-system{
+  position:absolute;z-index:6;
+  width:10px;height:10px;border-radius:50%;
+  cursor:pointer;
+  transform:translate(-50%,-50%);
+  transition:box-shadow 0.3s ease, transform 0.2s ease;
+}
+.star-system::after{
+  content:attr(data-name);
+  position:absolute;top:14px;left:50%;transform:translateX(-50%);
+  font-family:var(--font-body);font-size:9px;letter-spacing:0.5px;
+  white-space:nowrap;color:var(--text);opacity:0.6;
+  pointer-events:none;
+}
+.star-system:hover{transform:translate(-50%,-50%) scale(1.5);}
+.star-system:hover::after{opacity:1;color:#fff;}
+
+/* Faction colors */
+.star-system[data-faction="Commonwealth"]{background:var(--cyan);box-shadow:0 0 4px var(--cyan);}
+.star-system[data-faction="Commonwealth"][data-visited="true"]{box-shadow:var(--glow-cyan);}
+.star-system[data-faction="Meridian Corp"]{background:var(--amber);box-shadow:0 0 4px var(--amber);}
+.star-system[data-faction="Meridian Corp"][data-visited="true"]{box-shadow:0 0 8px var(--amber),0 0 20px rgba(255,167,38,0.3);}
+.star-system[data-faction="Vagrant Fleet"]{background:var(--green);box-shadow:0 0 4px var(--green);}
+.star-system[data-faction="Vagrant Fleet"][data-visited="true"]{box-shadow:0 0 8px var(--green),0 0 20px rgba(102,187,106,0.3);}
+.star-system[data-faction="The Quiet"]{background:var(--magenta);box-shadow:0 0 4px var(--magenta);}
+.star-system[data-faction="The Quiet"][data-visited="true"]{box-shadow:var(--glow-magenta);}
+.star-system[data-faction="Hegemony Remnant"]{background:var(--red);box-shadow:0 0 4px var(--red);}
+.star-system[data-faction="Hegemony Remnant"][data-visited="true"]{box-shadow:0 0 8px var(--red),0 0 20px rgba(239,83,80,0.3);}
+.star-system[data-faction="Unaffiliated"]{background:var(--text);box-shadow:0 0 3px var(--text);}
+.star-system[data-faction="Unaffiliated"][data-visited="true"]{box-shadow:0 0 6px var(--text),0 0 14px rgba(176,184,200,0.3);}
+.star-system[data-faction="Unknown"]{background:#ffffff;opacity:0.35;box-shadow:none;}
+.star-system[data-faction="Unknown"][data-visited="true"]{opacity:0.7;box-shadow:0 0 4px #ffffff44;}
+
+/* Unvisited dimming */
+.star-system[data-visited="false"]{opacity:0.55;}
+.star-system[data-visited="false"]::after{opacity:0.35;}
+
+/* ── Ship Position ── */
+#shipMarker{
+  position:absolute;z-index:8;
+  width:18px;height:18px;border-radius:50%;
+  border:2px solid var(--cyan);
+  background:rgba(77,208,225,0.15);
+  transform:translate(-50%,-50%);
+  pointer-events:none;
+  box-shadow:var(--glow-cyan);
+  animation:ship-pulse 2.5s ease-in-out infinite;
+}
+#shipMarker::before{
+  content:'';position:absolute;inset:-6px;border-radius:50%;
+  border:1px solid var(--cyan);opacity:0.2;
+  animation:ship-ring 2.5s ease-in-out infinite;
+}
+@keyframes ship-pulse{
+  0%,100%{box-shadow:0 0 8px #4dd0e188,0 0 20px #4dd0e144;transform:translate(-50%,-50%) scale(1);}
+  50%{box-shadow:0 0 14px #4dd0e1aa,0 0 30px #4dd0e166;transform:translate(-50%,-50%) scale(1.1);}
+}
+@keyframes ship-ring{
+  0%,100%{transform:scale(1);opacity:0.2;}
+  50%{transform:scale(1.4);opacity:0;}
+}
+
+/* ── Info Panel (right sidebar) ── */
+#infoPanel{
+  background:var(--panel);
+  border-left:1px solid var(--border);
+  padding:20px 16px;
+  display:flex;flex-direction:column;
+  overflow-y:auto;
+}
+#infoPanel .panel-title{
+  font-family:var(--font-heading);font-weight:600;font-size:11px;
+  color:var(--text);opacity:0.4;letter-spacing:2px;text-transform:uppercase;
+  margin-bottom:16px;
+  padding-bottom:8px;border-bottom:1px solid var(--border);
+}
+#infoPanel .empty-state{
+  color:var(--text);opacity:0.25;font-size:11px;
+  text-align:center;margin-top:40px;letter-spacing:0.5px;
+}
+#systemName{
+  font-family:var(--font-heading);font-weight:700;font-size:22px;
+  color:#fff;letter-spacing:1px;margin-bottom:4px;
+  display:none;
+}
+#systemFaction{
+  font-size:11px;letter-spacing:1px;text-transform:uppercase;
+  margin-bottom:14px;display:none;
+}
+#systemBadge{
+  display:none;
+  font-family:var(--font-heading);font-weight:600;font-size:10px;
+  letter-spacing:2px;text-transform:uppercase;
+  padding:3px 10px;border-radius:2px;margin-bottom:16px;
+  width:fit-content;
+}
+#systemBadge.visited{background:rgba(102,187,106,0.15);color:var(--green);border:1px solid rgba(102,187,106,0.3);}
+#systemBadge.uncharted{background:rgba(176,184,200,0.08);color:var(--text);opacity:0.5;border:1px solid var(--border);}
+
+.info-divider{
+  height:1px;background:var(--border);margin:12px 0;display:none;
+}
+.info-label{
+  font-size:9px;letter-spacing:1.5px;text-transform:uppercase;
+  color:var(--text);opacity:0.4;margin-bottom:4px;display:none;
+}
+.info-value{
+  font-size:12px;color:var(--text);line-height:1.6;margin-bottom:14px;display:none;
+}
+
+/* ── Footer ── */
+#footer{
+  grid-column:1/-1;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 20px;
+  background:var(--panel);
+  border-top:1px solid var(--border);
+  font-size:9px;letter-spacing:1px;text-transform:uppercase;
+  color:var(--text);opacity:0.4;
+}
+#syncStatus{display:flex;align-items:center;gap:6px;}
+#syncDot{
+  width:5px;height:5px;border-radius:50%;
+  background:var(--green);
+}
+#syncDot.error{background:var(--red);}
+#syncDot.syncing{background:var(--amber);animation:pulse-dot 0.5s ease-in-out infinite;}
+
+/* ── Grid overlay ── */
+#gridOverlay{
+  position:absolute;inset:0;z-index:0;pointer-events:none;
+  background-image:
+    linear-gradient(rgba(77,208,225,0.25) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(77,208,225,0.25) 1px, transparent 1px);
+  background-size:60px 60px;
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:4px;}
+::-webkit-scrollbar-track{background:var(--bg);}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+</style>
+</head>
+<body>
+
+<!-- Star field canvas -->
+<canvas id="starfield"></canvas>
+
+<div id="app">
+
+  <!-- ── Header ── -->
+  <div id="header">
+    <div style="display:flex;align-items:baseline;">
+      <span class="title">Star Chart</span>
+      <span class="subtitle">Aubrey Nav System</span>
+    </div>
+    <div class="status">
+      <div class="status-dot"></div>
+      <span>NAV LINK ACTIVE</span>
+    </div>
+  </div>
+
+  <!-- ── Map Container ── -->
+  <div id="mapContainer">
+
+    <!-- Legend -->
+    <div id="legend">
+      <h3>Legend<button class="legend-toggle" onclick="this.closest('#legend').classList.toggle('collapsed')">&#9660;</button></h3>
+      <div class="legend-content">
+      <div class="legend-section">
+        <div class="legend-label">Factions</div>
+        <div class="legend-row"><div class="legend-dot" style="background:var(--cyan);"></div><span>Commonwealth</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:var(--amber);"></div><span>Meridian Corp</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:var(--green);"></div><span>Vagrant Fleet</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:var(--magenta);"></div><span>The Quiet</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:var(--red);"></div><span>Hegemony Remnant</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:var(--text);"></div><span>Unaffiliated</span></div>
+      </div>
+      <div class="legend-section">
+        <div class="legend-label">Corridors</div>
+        <div class="legend-row"><div class="legend-line standard"></div><span>Standard FTL</span></div>
+        <div class="legend-row"><div class="legend-line builder"></div><span>Builder Corridor</span></div>
+        <div class="legend-row"><div class="legend-line restricted"></div><span>Restricted</span></div>
+        <div class="legend-row"><div class="legend-line uncharted"></div><span>Uncharted</span></div>
+      </div>
+      </div><!-- /legend-content -->
+    </div>
+
+    <div id="mapInner">
+      <!-- Grid overlay -->
+      <div id="gridOverlay"></div>
+
+      <!-- ── FTL Corridors ── -->
+      <!-- DM: UPDATE FTL CORRIDORS — Add/remove line elements. Use percentage-based x1/y1/x2/y2 matching star-system positions. -->
+      <svg id="ftlCorridors" style="position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;">
+        <!-- Anchor Point (50%,60%) ↔ Kepler Station (35%,40%) -->
+        <line class="corridor-standard" x1="50%" y1="60%" x2="35%" y2="40%" />
+        <!-- Anchor Point (50%,60%) ↔ Meridian Depot 7 (45%,35%) -->
+        <line class="corridor-standard" x1="50%" y1="60%" x2="45%" y2="35%" />
+        <!-- Kepler Station (35%,40%) ↔ The Shoal (65%,30%) -->
+        <line class="corridor-uncharted" x1="35%" y1="40%" x2="65%" y2="30%" />
+        <!-- Anchor Point (50%,60%) ↔ Builder Corridor into unknown space -->
+        <line class="corridor-builder" x1="50%" y1="60%" x2="82%" y2="15%" />
+      </svg>
+      <!-- /DM: END FTL CORRIDORS -->
+
+      <!-- ── Star Systems ── -->
+      <!-- DM: UPDATE STAR SYSTEMS — Add/remove star-system divs. Position with left/top %. Set data attributes. -->
+      <div id="starSystems">
+        <div class="star-system"
+             style="left:50%;top:60%;"
+             data-name="Anchor Point"
+             data-faction="Unaffiliated"
+             data-status="Frontier station. No questions asked."
+             data-visited="true"
+             data-features="Independent docking ring. Black market access. Salvage exchange. No faction jurisdiction.">
+        </div>
+        <div class="star-system"
+             style="left:35%;top:40%;"
+             data-name="Kepler Station"
+             data-faction="Commonwealth"
+             data-status="Commonwealth naval outpost. Active patrols."
+             data-visited="false"
+             data-features="Naval garrison. Restricted docking. Commonwealth comms relay. Patrol route hub.">
+        </div>
+        <div class="star-system"
+             style="left:65%;top:30%;"
+             data-name="The Shoal"
+             data-faction="Unaffiliated"
+             data-status="Asteroid field. Salvage operations."
+             data-visited="false"
+             data-features="Dense asteroid belt. Active salvage claims. Unregistered mining rigs. Signal interference zone.">
+        </div>
+        <div class="star-system"
+             style="left:45%;top:35%;"
+             data-name="Meridian Depot 7"
+             data-faction="Meridian Corp"
+             data-status="Fuel depot. Meridian Corp controlled."
+             data-visited="false"
+             data-features="Refueling station. Corporate security. Trade licenses required. Supply chain node.">
+        </div>
+      </div>
+      <!-- /DM: END STAR SYSTEMS -->
+
+      <!-- ── Ship Position ── -->
+      <!-- DM: UPDATE SHIP POSITION — Move shipMarker by changing left/top to match the current system's position. -->
+      <div id="shipPosition">
+        <div id="shipMarker" style="left:50%;top:60%;"></div>
+      </div>
+      <!-- /DM: END SHIP POSITION -->
+
+      <!-- ── Fog Regions ── -->
+      <!-- DM: UPDATE FOG REGIONS — Remove fog-region divs or add class="fog-region revealed" to reveal areas. -->
+      <div id="fogRegions">
+        <div class="fog-region" style="left:55%;top:0;width:45%;height:50%;"></div>
+        <div class="fog-region" style="left:0;top:60%;width:40%;height:40%;"></div>
+      </div>
+      <!-- /DM: END FOG REGIONS -->
+
+    </div><!-- /mapInner -->
+  </div><!-- /mapContainer -->
+
+  <!-- ── Info Panel ── -->
+  <div id="infoPanel">
+    <div class="panel-title">System Data</div>
+    <div id="systemName"></div>
+    <div id="systemFaction"></div>
+    <div id="systemBadge"></div>
+    <div class="info-divider" id="divider1"></div>
+    <div class="info-label" id="labelStatus">Status</div>
+    <div class="info-value" id="systemStatus"></div>
+    <div class="info-label" id="labelFeatures">Notable Features</div>
+    <div class="info-value" id="systemFeatures"></div>
+    <div id="emptyState" class="empty-state">Select a system to view data</div>
+  </div>
+
+  <!-- ── Footer ── -->
+  <div id="footer">
+    <span>THE DRIFT — NAV CHART v2.4</span>
+    <div id="syncStatus">
+      <div id="syncDot"></div>
+      <span id="syncLabel">SYNCED</span>
+    </div>
+  </div>
+
+</div><!-- /app -->
+
+<script>
+/* ═══════════════════════════════════════
+   STAR FIELD BACKGROUND
+   ═══════════════════════════════════════ */
+(function(){
+  var c = document.getElementById('starfield');
+  var ctx = c.getContext('2d');
+  function resize(){c.width=window.innerWidth;c.height=window.innerHeight;draw();}
+  function draw(){
+    ctx.clearRect(0,0,c.width,c.height);
+    // Seed-based random for consistency
+    var seed = 42;
+    function rng(){seed=(seed*16807+0)%2147483647;return(seed-1)/2147483646;}
+    for(var i=0;i<300;i++){
+      var x=rng()*c.width;
+      var y=rng()*c.height;
+      var r=rng()*1.2+0.2;
+      var a=rng()*0.5+0.1;
+      ctx.beginPath();
+      ctx.arc(x,y,r,0,Math.PI*2);
+      ctx.fillStyle='rgba(176,184,200,'+a+')';
+      ctx.fill();
+    }
+  }
+  window.addEventListener('resize',resize);
+  resize();
+})();
+
+/* ═══════════════════════════════════════
+   FACTION COLOR MAP
+   ═══════════════════════════════════════ */
+var FACTION_COLORS = {
+  'Commonwealth':'#4dd0e1',
+  'Meridian Corp':'#ffa726',
+  'Vagrant Fleet':'#66bb6a',
+  'The Quiet':'#ab47bc',
+  'Hegemony Remnant':'#ef5350',
+  'Unaffiliated':'#b0b8c8',
+  'Unknown':'#ffffff'
+};
+
+/* ═══════════════════════════════════════
+   INFO PANEL CLICK HANDLER
+   ═══════════════════════════════════════ */
+document.getElementById('mapInner').addEventListener('click', function(e){
+  var el = e.target.closest('.star-system');
+  if(!el) return;
+
+  var name = el.getAttribute('data-name');
+  var faction = el.getAttribute('data-faction');
+  var status = el.getAttribute('data-status');
+  var features = el.getAttribute('data-features');
+  var visited = el.getAttribute('data-visited') === 'true';
+  var color = FACTION_COLORS[faction] || '#b0b8c8';
+
+  // Populate panel
+  document.getElementById('emptyState').style.display = 'none';
+
+  var nameEl = document.getElementById('systemName');
+  nameEl.textContent = name;
+  nameEl.style.display = 'block';
+
+  var factionEl = document.getElementById('systemFaction');
+  factionEl.textContent = faction;
+  factionEl.style.color = color;
+  factionEl.style.display = 'block';
+
+  var badge = document.getElementById('systemBadge');
+  badge.className = '';
+  if(visited){
+    badge.textContent = 'VISITED';
+    badge.className = 'visited';
+  } else {
+    badge.textContent = 'UNCHARTED';
+    badge.className = 'uncharted';
+  }
+  badge.style.display = 'block';
+
+  document.getElementById('divider1').style.display = 'block';
+
+  document.getElementById('labelStatus').style.display = 'block';
+  var statusEl = document.getElementById('systemStatus');
+  statusEl.textContent = status;
+  statusEl.style.display = 'block';
+
+  document.getElementById('labelFeatures').style.display = 'block';
+  var featEl = document.getElementById('systemFeatures');
+  featEl.textContent = features;
+  featEl.style.display = 'block';
+
+  // Highlight selected system
+  document.querySelectorAll('.star-system').forEach(function(s){
+    s.style.outline = 'none';
+  });
+  el.style.outline = '1px solid ' + color;
+  el.style.outlineOffset = '4px';
+});
+
+/* ═══════════════════════════════════════
+   AUTO-SYNC (30s XHR poll)
+   ═══════════════════════════════════════ */
+(function(){
+  var SYNC_SECTIONS = ['starSystems','ftlCorridors','shipPosition','fogRegions'];
+  var syncInterval = 30000;
+  var backoff = syncInterval;
+  var maxBackoff = 300000;
+  var syncDot = document.getElementById('syncDot');
+  var syncLabel = document.getElementById('syncLabel');
+  var parser = new DOMParser();
+
+  function doSync(){
+    syncDot.className = 'syncing';
+    syncLabel.textContent = 'SYNCING';
+
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', window.location.href + '?t=' + Date.now(), true);
+    xhr.timeout = 10000;
+    xhr.onload = function(){
+      if(xhr.status === 200){
+        try {
+          var doc = parser.parseFromString(xhr.responseText, 'text/html');
+          SYNC_SECTIONS.forEach(function(id){
+            var remote = doc.getElementById(id);
+            var local = document.getElementById(id);
+            if(remote && local){
+              if(remote.innerHTML !== local.innerHTML){
+                local.innerHTML = remote.innerHTML;
+              }
+            }
+          });
+          syncDot.className = '';
+          syncLabel.textContent = 'SYNCED';
+          backoff = syncInterval;
+        } catch(e){
+          syncDot.className = 'error';
+          syncLabel.textContent = 'PARSE ERROR';
+          backoff = Math.min(backoff * 2, maxBackoff);
+        }
+      } else {
+        syncDot.className = 'error';
+        syncLabel.textContent = 'HTTP ' + xhr.status;
+        backoff = Math.min(backoff * 2, maxBackoff);
+      }
+      setTimeout(doSync, backoff);
+    };
+    xhr.onerror = function(){
+      syncDot.className = 'error';
+      syncLabel.textContent = 'OFFLINE';
+      backoff = Math.min(backoff * 2, maxBackoff);
+      setTimeout(doSync, backoff);
+    };
+    xhr.ontimeout = function(){
+      syncDot.className = 'error';
+      syncLabel.textContent = 'TIMEOUT';
+      backoff = Math.min(backoff * 2, maxBackoff);
+      setTimeout(doSync, backoff);
+    };
+    xhr.send();
+  }
+
+  // Start sync loop after initial delay
+  setTimeout(doSync, syncInterval);
+})();
+</script>
+</body>
+</html>

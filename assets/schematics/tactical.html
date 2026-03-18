@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TACTICAL — Aubrey Combat Systems</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=IBM+Plex+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --cyan: #4dd0e1;
+  --magenta: #ab47bc;
+  --amber: #ffa726;
+  --red: #ef5350;
+  --green: #66bb6a;
+  --bg: #0a0e14;
+  --panel: #0d1117;
+  --border: #1a2332;
+  --text: #b0b8c8;
+  --glow-cyan: 0 0 8px #4dd0e188, 0 0 20px #4dd0e144;
+  --glow-magenta: 0 0 8px #ab47bc88, 0 0 20px #ab47bc44;
+  --font-heading: 'Rajdhani', sans-serif;
+  --font-body: 'IBM Plex Mono', monospace;
+}
+
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 13px;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── SCANLINES ── */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.08) 2px,
+    rgba(0,0,0,0.08) 4px
+  );
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* ── HEADER ── */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.header-left {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.header-title {
+  font-family: var(--font-heading);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--cyan);
+  letter-spacing: 6px;
+  text-shadow: var(--glow-cyan);
+  text-transform: uppercase;
+}
+
+.header-subtitle {
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: #556;
+  text-transform: uppercase;
+}
+
+.header-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--green);
+  text-transform: uppercase;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 6px var(--green), 0 0 12px var(--green);
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+/* ── STATUS BARS ── */
+.status-bars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.status-bar-container {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 10px 14px;
+}
+
+.status-bar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.status-bar-label {
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+.status-bar-label.shield-label { color: var(--cyan); }
+.status-bar-label.hull-label { color: var(--amber); }
+
+.status-bar-value {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.status-bar-track {
+  width: 100%;
+  height: 16px;
+  background: #0a0e1488;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+  position: relative;
+}
+
+.status-bar-fill {
+  height: 100%;
+  transition: width 0.6s ease, background 0.4s ease;
+  position: relative;
+}
+
+.status-bar-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.08) 50%, transparent 100%);
+}
+
+.bar-green { background: var(--green); box-shadow: inset 0 0 10px rgba(102,187,106,0.3); }
+.bar-amber { background: var(--amber); box-shadow: inset 0 0 10px rgba(255,167,38,0.3); }
+.bar-red { background: var(--red); box-shadow: inset 0 0 10px rgba(239,83,80,0.3); }
+
+.bar-critical {
+  animation: bar-pulse 0.8s ease-in-out infinite;
+}
+
+@keyframes bar-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+/* ── DAMAGE FLASH ── */
+.damage-flash {
+  animation: damage-flash-anim 0.5s ease-out;
+}
+@keyframes damage-flash-anim {
+  0% { box-shadow: inset 0 0 20px rgba(239,83,80,0.6), 0 0 10px rgba(239,83,80,0.3); }
+  100% { box-shadow: none; }
+}
+
+/* ── MAIN LAYOUT ── */
+.main-layout {
+  display: grid;
+  grid-template-columns: 220px 1fr 220px;
+  gap: 0;
+  min-height: calc(100vh - 180px);
+}
+
+/* ── SIDE PANELS ── */
+.side-panel {
+  padding: 12px;
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.side-panel.right {
+  border-right: none;
+  border-left: 1px solid var(--border);
+}
+
+.panel-title {
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  color: var(--cyan);
+  text-transform: uppercase;
+  padding-bottom: 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-title.crew-title { color: var(--magenta); }
+
+/* ── WEAPON SLOTS ── */
+.weapon-slot {
+  background: rgba(10,14,20,0.6);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 10px;
+  cursor: default;
+  transition: border-color 0.3s;
+}
+
+.weapon-slot:hover {
+  border-color: #2a3a52;
+}
+
+.weapon-name {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  color: #556;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.weapon-module {
+  font-size: 12px;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+
+.weapon-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #445;
+}
+
+.weapon-indicator {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.weapon-online .weapon-module { color: var(--green); }
+.weapon-online .weapon-indicator { background: var(--green); box-shadow: 0 0 4px var(--green); }
+.weapon-online .weapon-status-text { color: var(--green); }
+
+.weapon-firing .weapon-module { color: var(--cyan); }
+.weapon-firing .weapon-indicator { background: var(--cyan); box-shadow: 0 0 4px var(--cyan); animation: pulse-dot 0.4s ease-in-out infinite; }
+.weapon-firing .weapon-status-text { color: var(--cyan); }
+
+.weapon-cooldown .weapon-module { color: var(--amber); }
+.weapon-cooldown .weapon-indicator { background: var(--amber); box-shadow: 0 0 4px var(--amber); }
+.weapon-cooldown .weapon-status-text { color: var(--amber); }
+
+.weapon-offline .weapon-module { color: var(--red); }
+.weapon-offline .weapon-indicator { background: var(--red); box-shadow: 0 0 4px var(--red); }
+.weapon-offline .weapon-status-text { color: var(--red); }
+
+.weapon-empty .weapon-module { color: #334; }
+.weapon-empty .weapon-indicator { background: #334; }
+.weapon-empty .weapon-status-text { color: #334; }
+
+.weapon-status {
+  display: flex;
+  align-items: center;
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+/* ── WEAPON AMMO BAR ── */
+.weapon-ammo-bar {
+  height: 3px;
+  background: rgba(10,14,20,0.8);
+  border: 1px solid var(--border);
+  border-radius: 1px;
+  margin-top: 4px;
+  overflow: hidden;
+}
+.weapon-ammo-fill {
+  height: 100%;
+  background: var(--green);
+  transition: width 0.4s ease;
+}
+.weapon-empty .weapon-ammo-fill { background: #1a2332; }
+.weapon-cooldown .weapon-ammo-fill { background: var(--amber); }
+.weapon-offline .weapon-ammo-fill { background: var(--red); }
+
+/* ── CREW STATIONS ── */
+.crew-station {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  gap: 2px 8px;
+  background: rgba(10,14,20,0.6);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 8px 10px;
+  transition: border-color 0.3s;
+}
+
+.crew-station:hover {
+  border-color: #2a3a52;
+}
+
+.station-role {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  color: #667;
+  text-transform: uppercase;
+  grid-column: 1;
+}
+
+.station-name {
+  font-size: 11px;
+  color: var(--text);
+  grid-column: 1;
+}
+
+.station-status {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: center;
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.station-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.status-manned { color: var(--green); }
+.status-manned::before { background: var(--green); box-shadow: 0 0 4px var(--green); }
+
+.status-vacant { color: var(--amber); }
+.status-vacant::before { background: var(--amber); box-shadow: 0 0 4px var(--amber); }
+
+.status-incapacitated { color: var(--red); }
+.status-incapacitated::before { background: var(--red); box-shadow: 0 0 4px var(--red); animation: pulse-dot 0.6s ease-in-out infinite; }
+
+/* ── TACTICAL GRID ── */
+.tactical-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  position: relative;
+}
+
+.tactical-grid-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 500px;
+  aspect-ratio: 1;
+}
+
+.tactical-grid {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+/* Grid lines */
+.tactical-grid::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 10% 10%;
+  opacity: 0.35;
+}
+
+/* Radar sweep — conic gradient overlay */
+.radar-sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg,
+    transparent 330deg,
+    rgba(77,208,225,0.06) 350deg,
+    rgba(77,208,225,0.12) 358deg,
+    rgba(77,208,225,0.18) 360deg
+  );
+  animation: sweep 8s linear infinite;
+  pointer-events: none;
+  z-index: 2;
+}
+
+@keyframes sweep {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Range rings */
+.range-ring {
+  position: absolute;
+  border: 1px dashed rgba(77,208,225,0.12);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  top: 50%;
+  left: 50%;
+  pointer-events: none;
+}
+
+.range-ring.ring-1 { width: 30%; height: 30%; }
+.range-ring.ring-2 { width: 60%; height: 60%; }
+.range-ring.ring-3 { width: 90%; height: 90%; }
+
+.range-label {
+  position: absolute;
+  font-size: 8px;
+  letter-spacing: 1px;
+  color: rgba(77,208,225,0.25);
+  font-family: var(--font-body);
+  pointer-events: none;
+}
+
+.range-ring.ring-1 .range-label { top: -1px; left: 50%; transform: translateX(-50%) translateY(-100%); }
+.range-ring.ring-2 .range-label { top: -1px; left: 50%; transform: translateX(-50%) translateY(-100%); }
+.range-ring.ring-3 .range-label { top: -1px; left: 50%; transform: translateX(-50%) translateY(-100%); }
+
+/* Compass */
+.compass-label {
+  position: absolute;
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(176,184,200,0.18);
+  letter-spacing: 2px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.compass-n { top: 6px; left: 50%; transform: translateX(-50%); }
+.compass-s { bottom: 6px; left: 50%; transform: translateX(-50%); }
+.compass-e { right: 8px; top: 50%; transform: translateY(-50%); }
+.compass-w { left: 8px; top: 50%; transform: translateY(-50%); }
+
+/* Crosshair at center */
+.center-cross {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.center-cross::before,
+.center-cross::after {
+  content: '';
+  position: absolute;
+  background: rgba(77,208,225,0.15);
+}
+
+.center-cross::before {
+  top: 0; left: 50%;
+  width: 1px; height: 100%;
+  transform: translateX(-50%);
+}
+
+.center-cross::after {
+  top: 50%; left: 0;
+  width: 100%; height: 1px;
+  transform: translateY(-50%);
+}
+
+/* ── SHIP ICONS ── */
+.tac-ship {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  z-index: 10;
+  transition: left 0.6s ease, top 0.6s ease;
+}
+
+.ship-icon {
+  font-size: 22px;
+  line-height: 1;
+  text-align: center;
+  transition: transform 0.4s ease;
+  filter: drop-shadow(0 0 3px currentColor);
+}
+
+.tac-ship:hover {
+  transform: translate(-50%, -50%) scale(1.3);
+  transition: left 0.6s ease, top 0.6s ease, transform 0.2s ease;
+}
+
+.ship-label {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 4px;
+  font-size: 8px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+
+.tac-ship:hover .ship-label,
+.tac-ship.selected .ship-label {
+  opacity: 1;
+}
+
+.tac-ship.selected .ship-icon {
+  filter: drop-shadow(0 0 8px currentColor);
+}
+
+/* Player ship */
+.player-ship { color: var(--cyan); }
+.player-ship .ship-icon { font-size: 28px; filter: drop-shadow(0 0 6px var(--cyan)); }
+.player-ship .ship-label { color: var(--cyan); }
+
+/* Friendly */
+.tac-friendly { color: var(--green); }
+.tac-friendly .ship-label { color: var(--green); }
+
+/* Hostile */
+.tac-hostile { color: var(--red); }
+.tac-hostile .ship-label { color: var(--red); }
+
+/* Neutral */
+.tac-neutral { color: var(--amber); }
+.tac-neutral .ship-label { color: var(--amber); }
+
+/* Unknown */
+.tac-unknown { color: #8899aa; }
+.tac-unknown .ship-icon { animation: blink-unknown 1.5s ease-in-out infinite; }
+.tac-unknown .ship-label { color: #8899aa; }
+
+@keyframes blink-unknown {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+/* Target lock ring */
+.target-locked::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 36px;
+  height: 36px;
+  transform: translate(-50%, -50%);
+  border: 2px dashed var(--red);
+  border-radius: 50%;
+  animation: target-pulse 1.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes target-pulse {
+  0%, 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  50% { opacity: 0.4; transform: translate(-50%, -50%) scale(1.15); }
+}
+
+/* ── BOTTOM PANEL ── */
+.bottom-panel {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 0;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.target-lock-panel {
+  padding: 12px 16px;
+  border-right: 1px solid var(--border);
+}
+
+.target-lock-label {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  color: #556;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.target-lock-value {
+  font-family: var(--font-heading);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.target-lock-value.lock-none { color: #334; }
+.target-lock-value.lock-acquiring { color: var(--amber); animation: pulse-dot 1s ease-in-out infinite; }
+.target-lock-value.lock-locked { color: var(--red); text-shadow: 0 0 8px rgba(239,83,80,0.5); }
+.target-lock-value.lock-lost { color: #556; }
+
+.target-lock-sub {
+  font-size: 10px;
+  letter-spacing: 1px;
+  margin-top: 4px;
+  text-transform: uppercase;
+}
+
+.threat-assess-panel {
+  padding: 12px 16px;
+}
+
+.threat-assess-label {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  color: var(--magenta);
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.threat-assess-body {
+  font-size: 11px;
+  line-height: 1.6;
+  color: #667;
+}
+
+/* ── FOOTER ── */
+.footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 20px;
+  border-top: 1px solid var(--border);
+  font-size: 9px;
+  color: #334;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.sync-status { display: flex; align-items: center; gap: 6px; }
+.sync-dot {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 4px var(--green);
+}
+.sync-dot.sync-error { background: var(--red); box-shadow: 0 0 4px var(--red); }
+.sync-dot.sync-pending { background: var(--amber); box-shadow: 0 0 4px var(--amber); }
+
+/* ── RESPONSIVE ── */
+@media (max-width: 900px) {
+  .main-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+  }
+  .side-panel { border-right: none; border-bottom: 1px solid var(--border); }
+  .side-panel.right { border-left: none; border-top: 1px solid var(--border); }
+  .bottom-panel { grid-template-columns: 1fr; }
+  .target-lock-panel { border-right: none; border-bottom: 1px solid var(--border); }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ HEADER ═══ -->
+<div class="header">
+  <div class="header-left">
+    <div class="header-title">Tactical</div>
+    <div class="header-subtitle">Aubrey Combat Systems</div>
+  </div>
+  <div class="header-status">
+    <div class="status-dot"></div>
+    <span>Systems Online</span>
+  </div>
+</div>
+
+<!-- ═══ SHIELD & HULL STATUS ═══ -->
+<div class="status-bars">
+  <!-- DM: edit data-current and data-max to change bar -->
+  <div class="status-bar-container" id="shieldStatus" data-current="100" data-max="100">
+    <div class="status-bar-header">
+      <span class="status-bar-label shield-label">Shields</span>
+      <span class="status-bar-value shield-value">100 / 100</span>
+    </div>
+    <div class="status-bar-track">
+      <div class="status-bar-fill bar-green" style="width:100%"></div>
+    </div>
+  </div>
+
+  <div class="status-bar-container" id="hullStatus" data-current="100" data-max="100">
+    <div class="status-bar-header">
+      <span class="status-bar-label hull-label">Hull Integrity</span>
+      <span class="status-bar-value hull-value">100 / 100</span>
+    </div>
+    <div class="status-bar-track">
+      <div class="status-bar-fill bar-green" style="width:100%"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ MAIN 3-COLUMN LAYOUT ═══ -->
+<div class="main-layout">
+
+  <!-- ── LEFT: WEAPONS ── -->
+  <div class="side-panel" id="weaponSystems">
+    <div class="panel-title">Weapon Systems</div>
+
+    <!-- DM: change data-status to: online | firing | cooldown | offline | empty -->
+    <!-- DM: change data-weapon for module name, data-ammo for count, data-cooldown for timer -->
+    <div class="weapon-slot weapon-empty" data-slot="Hardpoint 1" data-weapon="Empty" data-status="empty" data-ammo="—" data-cooldown="—">
+      <div class="weapon-name">Hardpoint 1</div>
+      <div class="weapon-module"><span class="weapon-indicator"></span>Empty</div>
+      <div class="weapon-status">
+        <span class="weapon-status-text">—</span>
+      </div>
+      <div class="weapon-meta">
+        <span>AMMO: —</span>
+        <span>CD: —</span>
+      </div>
+    </div>
+
+    <div class="weapon-slot weapon-empty" data-slot="Hardpoint 2" data-weapon="Empty" data-status="empty" data-ammo="—" data-cooldown="—">
+      <div class="weapon-name">Hardpoint 2</div>
+      <div class="weapon-module"><span class="weapon-indicator"></span>Empty</div>
+      <div class="weapon-status">
+        <span class="weapon-status-text">—</span>
+      </div>
+      <div class="weapon-meta">
+        <span>AMMO: —</span>
+        <span>CD: —</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CENTER: TACTICAL GRID ── -->
+  <div class="tactical-center">
+    <div class="tactical-grid-wrap">
+      <div class="tactical-grid" id="tacticalGrid">
+
+        <!-- Radar sweep -->
+        <div class="radar-sweep"></div>
+
+        <!-- Range rings -->
+        <div class="range-ring ring-1"><span class="range-label">1km</span></div>
+        <div class="range-ring ring-2"><span class="range-label">5km</span></div>
+        <div class="range-ring ring-3"><span class="range-label">20km</span></div>
+
+        <!-- Compass -->
+        <span class="compass-label compass-n">N</span>
+        <span class="compass-label compass-s">S</span>
+        <span class="compass-label compass-e">E</span>
+        <span class="compass-label compass-w">W</span>
+
+        <!-- Center crosshair -->
+        <div class="center-cross"></div>
+
+        <!-- ═══ SHIPS — DM edits these ═══ -->
+        <!-- Player ship: always present. Move by changing left/top %. Heading = rotation deg. -->
+        <div class="tac-ship player-ship" style="left:50%;top:50%" data-name="Player" data-heading="0">
+          <div class="ship-icon">&#9650;</div>
+          <div class="ship-label">Player</div>
+        </div>
+
+        <!-- DM: Add contacts using these templates:
+
+        FRIENDLY:
+        <div class="tac-ship tac-friendly" style="left:30%;top:25%" data-name="Ally Name" data-heading="45">
+          <div class="ship-icon">&#9650;</div>
+          <div class="ship-label">Ally Name</div>
+        </div>
+
+        HOSTILE (add .target-locked for lock-on ring):
+        <div class="tac-ship tac-hostile" style="left:70%;top:20%" data-name="Hostile Name" data-heading="180">
+          <div class="ship-icon">&#9650;</div>
+          <div class="ship-label">Hostile Name</div>
+        </div>
+
+        NEUTRAL:
+        <div class="tac-ship tac-neutral" style="left:60%;top:65%" data-name="Neutral Name" data-heading="90">
+          <div class="ship-icon">&#9670;</div>
+          <div class="ship-label">Neutral Name</div>
+        </div>
+
+        UNKNOWN:
+        <div class="tac-ship tac-unknown" style="left:40%;top:15%" data-name="Unknown Contact" data-heading="0">
+          <div class="ship-icon">&#9679;</div>
+          <div class="ship-label">Unknown Contact</div>
+        </div>
+        -->
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ── RIGHT: CREW ── -->
+  <div class="side-panel right" id="crewReadiness">
+    <div class="panel-title crew-title">Crew Readiness</div>
+
+    <!-- DM: change data-status to: manned | vacant | incapacitated -->
+    <!-- DM: change data-name for crew member name -->
+    <div class="crew-station" data-role="Captain" data-name="[PLAYER]" data-status="manned">
+      <span class="station-role">Captain</span>
+      <span class="station-name">[PLAYER]</span>
+      <span class="station-status status-manned">Manned</span>
+    </div>
+
+    <div class="crew-station" data-role="Pilot" data-name="—" data-status="vacant">
+      <span class="station-role">Pilot</span>
+      <span class="station-name">—</span>
+      <span class="station-status status-vacant">Vacant</span>
+    </div>
+
+    <div class="crew-station" data-role="Engineer" data-name="—" data-status="vacant">
+      <span class="station-role">Engineer</span>
+      <span class="station-name">—</span>
+      <span class="station-status status-vacant">Vacant</span>
+    </div>
+
+    <div class="crew-station" data-role="Medic" data-name="—" data-status="vacant">
+      <span class="station-role">Medic</span>
+      <span class="station-name">—</span>
+      <span class="station-status status-vacant">Vacant</span>
+    </div>
+
+    <div class="crew-station" data-role="Science Officer" data-name="—" data-status="vacant">
+      <span class="station-role">Science Officer</span>
+      <span class="station-name">—</span>
+      <span class="station-status status-vacant">Vacant</span>
+    </div>
+
+    <div class="crew-station" data-role="Security Chief" data-name="—" data-status="vacant">
+      <span class="station-role">Security Chief</span>
+      <span class="station-name">—</span>
+      <span class="station-status status-vacant">Vacant</span>
+    </div>
+
+    <div class="crew-station" data-role="Comms Specialist" data-name="—" data-status="vacant">
+      <span class="station-role">Comms Specialist</span>
+      <span class="station-name">—</span>
+      <span class="station-status status-vacant">Vacant</span>
+    </div>
+  </div>
+
+</div>
+
+<!-- ═══ BOTTOM: TARGET & THREAT ═══ -->
+<div class="bottom-panel">
+  <div class="target-lock-panel" id="targetLock">
+    <div class="target-lock-label">Target Lock</div>
+    <!-- DM: change class to lock-none | lock-acquiring | lock-locked | lock-lost -->
+    <div class="target-lock-value lock-none">No Target</div>
+    <div class="target-lock-sub" style="color:#334;">—</div>
+  </div>
+
+  <div class="threat-assess-panel" id="threatAssessment">
+    <div class="threat-assess-label">Threat Assessment</div>
+    <!-- DM: replace body text with contact analysis when a ship is selected -->
+    <div class="threat-assess-body">No contacts in range.</div>
+  </div>
+</div>
+
+<!-- ═══ FOOTER ═══ -->
+<div class="footer">
+  <span>Tactical Display v2.4 // The Drift</span>
+  <div class="sync-status">
+    <div class="sync-dot" id="syncDot"></div>
+    <span id="syncLabel">Synced</span>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  // ── SHIP HEADING ROTATION ──
+  function applyHeadings() {
+    document.querySelectorAll('.tac-ship').forEach(function(ship) {
+      var heading = parseInt(ship.getAttribute('data-heading') || '0', 10);
+      var icon = ship.querySelector('.ship-icon');
+      if (icon) icon.style.transform = 'rotate(' + heading + 'deg)';
+    });
+  }
+
+  // ── SHIP SELECTION ──
+  var selectedShip = null;
+
+  function selectShip(ship) {
+    // Deselect previous
+    if (selectedShip) selectedShip.classList.remove('selected');
+
+    var assessBody = document.querySelector('.threat-assess-body');
+
+    if (selectedShip === ship) {
+      selectedShip = null;
+      // Reset threat assessment
+      if (assessBody) assessBody.innerHTML = 'No contacts in range.';
+      return;
+    }
+
+    ship.classList.add('selected');
+    selectedShip = ship;
+
+    // Auto-populate threat assessment
+    if (assessBody) {
+      var name = ship.getAttribute('data-name') || 'Unknown';
+      var type = 'UNKNOWN';
+      var typeColor = 'var(--text)';
+      if (ship.classList.contains('tac-friendly')) { type = 'FRIENDLY'; typeColor = 'var(--green)'; }
+      else if (ship.classList.contains('tac-hostile')) { type = 'HOSTILE'; typeColor = 'var(--red)'; }
+      else if (ship.classList.contains('tac-neutral')) { type = 'NEUTRAL'; typeColor = 'var(--amber)'; }
+      var heading = ship.getAttribute('data-heading') || '0';
+
+      assessBody.innerHTML = '<div style="color:var(--text)"><strong>' + name + '</strong></div>' +
+        '<div style="margin-top:4px;font-size:10px;color:#556">TYPE: <span style="color:' + typeColor + '">' + type + '</span></div>' +
+        '<div style="font-size:10px;color:#556">HEADING: ' + heading + '\u00B0</div>' +
+        '<div style="margin-top:8px;font-size:10px;color:#445">Awaiting detailed analysis...</div>';
+    }
+  }
+
+  document.getElementById('tacticalGrid').addEventListener('click', function(e) {
+    var ship = e.target.closest('.tac-ship');
+    if (ship && !ship.classList.contains('player-ship')) {
+      selectShip(ship);
+    }
+  });
+
+  // ── STATUS BAR RENDERING ──
+  var barPrevValues = {};
+
+  function renderBar(containerId) {
+    var el = document.getElementById(containerId);
+    if (!el) return;
+    var cur = parseInt(el.getAttribute('data-current') || '0', 10);
+    var max = parseInt(el.getAttribute('data-max') || '100', 10);
+    var pct = max > 0 ? Math.round((cur / max) * 100) : 0;
+
+    // Damage flash: detect decrease
+    if (barPrevValues[containerId] !== undefined && cur < barPrevValues[containerId]) {
+      el.classList.add('damage-flash');
+      el.addEventListener('animationend', function() { el.classList.remove('damage-flash'); }, {once: true});
+    }
+    barPrevValues[containerId] = cur;
+
+    // Update text
+    var valEl = el.querySelector('.status-bar-value');
+    if (valEl) valEl.textContent = cur + ' / ' + max;
+
+    // Update fill
+    var fill = el.querySelector('.status-bar-fill');
+    if (fill) {
+      fill.style.width = pct + '%';
+      fill.className = 'status-bar-fill';
+      if (pct > 75) fill.classList.add('bar-green');
+      else if (pct > 50) fill.classList.add('bar-amber');
+      else fill.classList.add('bar-red');
+      if (pct <= 25 && pct > 0) fill.classList.add('bar-critical');
+    }
+  }
+
+  // ── WEAPON STATUS RENDERING ──
+  function renderWeapons() {
+    document.querySelectorAll('.weapon-slot').forEach(function(slot) {
+      var status = slot.getAttribute('data-status') || 'empty';
+      var weapon = slot.getAttribute('data-weapon') || 'Empty';
+      var ammo = slot.getAttribute('data-ammo') || '—';
+      var cooldown = slot.getAttribute('data-cooldown') || '—';
+
+      // Remove old status classes
+      slot.classList.remove('weapon-online','weapon-firing','weapon-cooldown','weapon-offline','weapon-empty');
+      slot.classList.add('weapon-' + status);
+
+      var moduleEl = slot.querySelector('.weapon-module');
+      if (moduleEl) moduleEl.innerHTML = '<span class="weapon-indicator"></span>' + weapon;
+
+      var statusText = slot.querySelector('.weapon-status-text');
+      if (statusText) {
+        var labels = { online:'ONLINE', firing:'FIRING', cooldown:'COOLDOWN: '+cooldown, offline:'OFFLINE', empty:'—' };
+        statusText.textContent = labels[status] || '—';
+      }
+
+      var metaEl = slot.querySelector('.weapon-meta');
+      if (metaEl) {
+        metaEl.innerHTML = '<span>AMMO: '+ammo+'</span><span>CD: '+cooldown+'</span>';
+      }
+
+      // Ammo bar — add if missing, then update fill width
+      var ammoBar = slot.querySelector('.weapon-ammo-bar');
+      if (!ammoBar) {
+        ammoBar = document.createElement('div');
+        ammoBar.className = 'weapon-ammo-bar';
+        ammoBar.innerHTML = '<div class="weapon-ammo-fill" style="width:100%"></div>';
+        slot.appendChild(ammoBar);
+      }
+      var ammoFill = ammoBar.querySelector('.weapon-ammo-fill');
+      if (ammoFill) {
+        var ammoNum = parseInt(ammo, 10);
+        var ammoMax = parseInt(slot.getAttribute('data-ammo-max') || '100', 10);
+        if (isNaN(ammoNum) || status === 'empty') {
+          ammoFill.style.width = '0%';
+        } else {
+          var ammoPct = ammoMax > 0 ? Math.round((ammoNum / ammoMax) * 100) : 0;
+          ammoFill.style.width = ammoPct + '%';
+        }
+      }
+    });
+  }
+
+  // ── CREW STATUS RENDERING ──
+  function renderCrew() {
+    document.querySelectorAll('.crew-station').forEach(function(station) {
+      var status = station.getAttribute('data-status') || 'vacant';
+      var name = station.getAttribute('data-name') || '—';
+
+      var nameEl = station.querySelector('.station-name');
+      if (nameEl) nameEl.textContent = name;
+
+      var statusEl = station.querySelector('.station-status');
+      if (statusEl) {
+        statusEl.className = 'station-status status-' + status;
+        var labels = { manned:'Manned', vacant:'Vacant', incapacitated:'Incapacitated' };
+        statusEl.textContent = labels[status] || status;
+      }
+    });
+  }
+
+  // ── INITIAL RENDER ──
+  function renderAll() {
+    renderBar('shieldStatus');
+    renderBar('hullStatus');
+    renderWeapons();
+    renderCrew();
+    applyHeadings();
+  }
+
+  renderAll();
+
+  // ── AUTO-SYNC (30s XHR polling with exponential backoff) ──
+  var SYNC_SECTION_IDS = ['shieldStatus','hullStatus','tacticalGrid','weaponSystems','crewReadiness','targetLock','threatAssessment'];
+  var syncInterval = 30000;
+  var maxBackoff = 300000;
+  var currentBackoff = syncInterval;
+  var consecutiveErrors = 0;
+  var syncTimer = null;
+
+  var syncDot = document.getElementById('syncDot');
+  var syncLabel = document.getElementById('syncLabel');
+
+  function setSyncStatus(state) {
+    if (!syncDot || !syncLabel) return;
+    syncDot.className = 'sync-dot';
+    if (state === 'ok') { syncLabel.textContent = 'Synced'; }
+    else if (state === 'pending') { syncDot.classList.add('sync-pending'); syncLabel.textContent = 'Syncing...'; }
+    else { syncDot.classList.add('sync-error'); syncLabel.textContent = 'Sync Error'; }
+  }
+
+  function doSync() {
+    setSyncStatus('pending');
+
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', window.location.href + '?t=' + Date.now(), true);
+    xhr.timeout = 10000;
+
+    xhr.onload = function() {
+      if (xhr.status === 200) {
+        try {
+          var parser = new DOMParser();
+          var doc = parser.parseFromString(xhr.responseText, 'text/html');
+
+          SYNC_SECTION_IDS.forEach(function(id) {
+            var remote = doc.getElementById(id);
+            var local = document.getElementById(id);
+            if (remote && local && remote.innerHTML !== local.innerHTML) {
+              local.innerHTML = remote.innerHTML;
+              // Preserve data attributes
+              Array.from(remote.attributes).forEach(function(attr) {
+                if (attr.name.startsWith('data-')) {
+                  local.setAttribute(attr.name, attr.value);
+                }
+              });
+            }
+          });
+
+          renderAll();
+          consecutiveErrors = 0;
+          currentBackoff = syncInterval;
+          setSyncStatus('ok');
+        } catch(e) {
+          consecutiveErrors++;
+          setSyncStatus('error');
+        }
+      } else {
+        consecutiveErrors++;
+        setSyncStatus('error');
+      }
+      scheduleSync();
+    };
+
+    xhr.onerror = xhr.ontimeout = function() {
+      consecutiveErrors++;
+      currentBackoff = Math.min(currentBackoff * 2, maxBackoff);
+      setSyncStatus('error');
+      scheduleSync();
+    };
+
+    xhr.send();
+  }
+
+  function scheduleSync() {
+    if (syncTimer) clearTimeout(syncTimer);
+    var delay = consecutiveErrors > 0 ? currentBackoff : syncInterval;
+    syncTimer = setTimeout(doSync, delay);
+  }
+
+  // Start sync loop
+  scheduleSync();
+
+})();
+</script>
+
+</body>
+</html>

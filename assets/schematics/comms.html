@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>COMMS — Signal Analysis Terminal</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --cyan:#4dd0e1;--magenta:#ab47bc;--amber:#ffa726;
+  --red:#ef5350;--green:#66bb6a;--bg:#0a0e14;
+  --panel:#0d1117;--border:#1a2332;--text:#b0b8c8;
+  --glow-cyan:0 0 8px #4dd0e188,0 0 20px #4dd0e144;
+  --glow-magenta:0 0 8px #ab47bc88,0 0 20px #ab47bc44;
+  --font-heading:'Rajdhani',sans-serif;
+  --font-body:'IBM Plex Mono',monospace;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{
+  background:var(--bg);color:var(--text);
+  font-family:var(--font-body);font-size:13px;
+  display:flex;flex-direction:column;
+}
+
+/* ── DRIFT ACTIVE MODE ── */
+body.drift-active{background:#0a0b12}
+body.drift-active .waveform-display{box-shadow:inset 0 0 40px #ab47bc22}
+body.drift-active #driftWhispers{display:block!important}
+body.drift-active .spectrum-bar{animation-name:specbar-drift!important}
+body.drift-active::after{
+  content:'';position:fixed;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at center,#ab47bc08 0%,transparent 70%);z-index:9999;
+}
+
+/* ── SCANLINES ── */
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:10000;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,#00000009 2px,#00000009 4px);
+}
+
+/* ── TOP BAR — FREQUENCIES ── */
+.freq-bar{
+  display:flex;gap:8px;padding:8px 12px;
+  background:var(--panel);border-bottom:1px solid var(--border);
+  overflow-x:auto;flex-shrink:0;align-items:center;
+}
+.freq-bar-label{
+  font-family:var(--font-heading);font-weight:700;font-size:11px;
+  color:var(--cyan);text-transform:uppercase;letter-spacing:2px;
+  margin-right:8px;white-space:nowrap;
+}
+.freq-chip{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:4px 10px;border-radius:3px;
+  background:#0f1318;border:1px solid var(--border);
+  font-size:11px;color:#556;white-space:nowrap;
+  transition:all .3s;cursor:default;
+  position:relative;
+}
+.freq-chip::after{
+  content:attr(data-label);
+  position:absolute;bottom:100%;left:50%;
+  transform:translateX(-50%);
+  background:var(--panel);border:1px solid var(--border);
+  color:var(--text);font-size:9px;letter-spacing:1px;
+  padding:3px 8px;white-space:nowrap;
+  opacity:0;pointer-events:none;transition:opacity 0.2s;
+  z-index:100;
+}
+.freq-chip:hover::after{opacity:1;}
+.freq-chip::before{
+  content:'';width:6px;height:6px;border-radius:50%;
+  background:#333;flex-shrink:0;
+}
+.freq-chip.active{
+  border-color:#66bb6a44;color:var(--green);
+}
+.freq-chip.active::before{
+  background:var(--green);
+  box-shadow:0 0 4px var(--green);
+  animation:freq-blink 3s ease-in-out infinite;
+}
+.freq-chip.active.traffic::before{
+  animation:freq-traffic .15s linear infinite;
+}
+.freq-chip.anomalous{
+  border-color:#ab47bc44;color:var(--magenta);
+}
+.freq-chip.anomalous::before{
+  background:var(--magenta);
+  box-shadow:0 0 4px var(--magenta);
+  animation:freq-traffic .2s linear infinite;
+}
+@keyframes freq-blink{0%,100%{opacity:1}50%{opacity:.5}}
+@keyframes freq-traffic{0%{opacity:1}50%{opacity:.2}100%{opacity:1}}
+
+/* ── MAIN GRID ── */
+.main-grid{
+  display:grid;flex:1;overflow:hidden;
+  grid-template-columns:1fr 1fr;
+  grid-template-rows:1fr auto;
+  gap:0;
+}
+
+/* ── PANELS ── */
+.panel{
+  background:var(--panel);border:1px solid var(--border);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.panel-header{
+  font-family:var(--font-heading);font-weight:700;font-size:12px;
+  text-transform:uppercase;letter-spacing:2px;
+  padding:8px 12px;border-bottom:1px solid var(--border);
+  color:var(--cyan);flex-shrink:0;
+  display:flex;align-items:center;gap:8px;
+}
+.panel-header::before{
+  content:'';width:3px;height:14px;background:var(--cyan);border-radius:1px;
+}
+.panel-body{flex:1;overflow-y:auto;padding:8px 10px}
+
+/* scrollbar */
+.panel-body::-webkit-scrollbar{width:4px}
+.panel-body::-webkit-scrollbar-track{background:transparent}
+.panel-body::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+/* ── LEFT: TRANSMISSIONS ── */
+.left-col{grid-row:1/2;grid-column:1/2}
+.transmission{
+  padding:8px 10px;margin-bottom:6px;
+  background:#080b10;border:1px solid var(--border);border-radius:3px;
+  border-left:3px solid var(--cyan);
+  transition:border-color .3s;
+}
+.transmission[data-encrypted="true"]{border-left-color:var(--red)}
+.transmission[data-encrypted="partial"]{border-left-color:var(--amber)}
+.tx-header{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  margin-bottom:4px;font-size:11px;
+}
+.tx-sender{
+  font-family:var(--font-heading);font-weight:700;font-size:12px;
+  color:var(--cyan);text-transform:uppercase;letter-spacing:1px;
+}
+.tx-strength{font-family:var(--font-body);font-size:10px;letter-spacing:1px}
+.strength-strong{color:var(--green)}
+.strength-medium{color:var(--amber)}
+.strength-weak{color:var(--red)}
+.tx-encrypt{font-size:10px;font-weight:700;padding:1px 5px;border-radius:2px}
+.tx-clear{color:var(--green);background:#66bb6a15;border:1px solid #66bb6a33}
+.tx-encrypted{color:var(--red);background:#ef535015;border:1px solid #ef535033}
+.tx-partial{color:var(--amber);background:#ffa72615;border:1px solid #ffa72633}
+.tx-time{color:#556;margin-left:auto;font-size:10px}
+.tx-body{color:var(--text);line-height:1.5;font-size:12px}
+
+/* ── RIGHT COLUMN ── */
+.right-col{
+  grid-row:1/2;grid-column:2/2;
+  display:flex;flex-direction:column;overflow:hidden;
+}
+
+/* ── SIGNAL ANALYSIS ── */
+.signal-panel{flex:1;display:flex;flex-direction:column;overflow:hidden;border-bottom:1px solid var(--border)}
+.signal-panel .panel-body{display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+
+/* WAVEFORM DISPLAY */
+.waveform-display{
+  background:#060a0f;border:1px solid var(--border);border-radius:3px;
+  padding:10px 8px 6px;position:relative;overflow:hidden;
+  min-height:100px;
+}
+.waveform-label{
+  position:absolute;top:4px;left:8px;font-size:9px;
+  color:#445;text-transform:uppercase;letter-spacing:2px;
+  font-family:var(--font-heading);
+}
+/* grid lines */
+.waveform-display::before{
+  content:'';position:absolute;inset:0;
+  background:
+    repeating-linear-gradient(90deg,#1a233210 0px,#1a233210 1px,transparent 1px,transparent 20px),
+    repeating-linear-gradient(0deg,#1a233210 0px,#1a233210 1px,transparent 1px,transparent 20px);
+  pointer-events:none;
+}
+/* center line */
+.waveform-display::after{
+  content:'';position:absolute;left:0;right:0;top:50%;
+  height:1px;background:#4dd0e118;pointer-events:none;
+}
+.waveform-bars{
+  display:flex;align-items:center;justify-content:center;
+  height:80px;gap:1px;position:relative;z-index:1;
+}
+.wf-bar{
+  width:2px;flex-shrink:0;
+  background:var(--cyan);border-radius:1px;
+  transform-origin:center;
+  will-change:transform;
+}
+
+/* ── WAVEFORM ANIMATIONS ── */
+
+/* IDLE — flat with noise */
+.waveform-idle .wf-bar{
+  height:2px;
+  animation:wf-idle 4s ease-in-out infinite;
+}
+@keyframes wf-idle{
+  0%,100%{height:2px;opacity:.4}
+  48%{height:2px;opacity:.4}
+  50%{height:12px;opacity:.7}
+  52%{height:2px;opacity:.4}
+}
+
+/* CLEAR — smooth sine */
+.waveform-clear .wf-bar{
+  height:4px;
+  animation:wf-sine 2s ease-in-out infinite;
+}
+@keyframes wf-sine{
+  0%{height:4px}
+  25%{height:var(--wf-peak,50px)}
+  50%{height:4px}
+  75%{height:var(--wf-peak,50px)}
+  100%{height:4px}
+}
+
+/* ENCRYPTED — choppy square */
+.waveform-encrypted .wf-bar{
+  animation:wf-square .3s steps(2,start) infinite;
+}
+@keyframes wf-square{
+  0%{height:var(--wf-peak,40px)}
+  50%{height:4px}
+  100%{height:var(--wf-peak,40px)}
+}
+
+/* WEAK — low amplitude with intermittent static */
+.waveform-weak .wf-bar{
+  animation:wf-weak 3s ease-in-out infinite;
+}
+@keyframes wf-weak{
+  0%,100%{height:4px;opacity:.3}
+  25%{height:12px;opacity:.5}
+  50%{height:4px;opacity:.3}
+  75%{height:12px;opacity:.5}
+  80%{height:40px;opacity:.8}
+  82%{height:2px;opacity:.2}
+}
+
+/* DRIFT — slow organic undulation */
+.waveform-drift .wf-bar{
+  animation:wf-drift 6s ease-in-out infinite;
+}
+@keyframes wf-drift{
+  0%{height:10px;background:var(--cyan)}
+  20%{height:30px;background:#7b5dbd}
+  35%{height:8px;background:var(--cyan)}
+  50%{height:45px;background:var(--magenta)}
+  65%{height:15px;background:#7b5dbd}
+  80%{height:35px;background:var(--cyan)}
+  100%{height:10px;background:var(--cyan)}
+}
+
+/* BUILDER — perfect geometric precision */
+.waveform-builder .wf-bar{
+  animation:wf-builder 1s linear infinite;
+}
+@keyframes wf-builder{
+  0%{height:50px}
+  49.9%{height:50px}
+  50%{height:4px}
+  99.9%{height:4px}
+  100%{height:50px}
+}
+
+/* ── SPECTRUM ANALYZER ── */
+.spectrum-display{
+  background:#060a0f;border:1px solid var(--border);border-radius:3px;
+  padding:8px;position:relative;
+}
+.spectrum-label{
+  font-size:9px;color:#445;text-transform:uppercase;
+  letter-spacing:2px;font-family:var(--font-heading);margin-bottom:6px;
+}
+.spectrum-bars{
+  display:flex;align-items:flex-end;gap:2px;height:50px;
+}
+.spectrum-bar{
+  flex:1;min-width:0;border-radius:1px 1px 0 0;
+  background:var(--green);
+  animation:specbar 2s ease-in-out infinite;
+  will-change:height;
+  transition:background .5s;
+}
+.spectrum-bar.mid{background:var(--amber)}
+.spectrum-bar.high{background:var(--cyan)}
+.spectrum-bar.peak{background:var(--red)}
+@keyframes specbar{
+  0%,100%{transform:scaleY(1)}
+  50%{transform:scaleY(var(--spec-flux,.85))}
+}
+@keyframes specbar-drift{
+  0%,100%{transform:scaleY(1);filter:hue-rotate(0deg)}
+  30%{transform:scaleY(1.3);filter:hue-rotate(40deg)}
+  60%{transform:scaleY(.7);filter:hue-rotate(-20deg)}
+}
+.spectrum-scale{
+  display:flex;justify-content:space-between;
+  font-size:8px;color:#334;margin-top:2px;
+}
+
+/* ── SIGNAL METADATA ── */
+.signal-meta{
+  background:#060a0f;border:1px solid var(--border);border-radius:3px;
+  padding:8px 10px;font-size:11px;line-height:1.8;
+}
+.meta-row{display:flex;gap:8px;align-items:center}
+.meta-label{color:#556;width:60px;flex-shrink:0;text-align:right}
+.meta-value{color:var(--text)}
+.meta-value.val-green{color:var(--green)}
+.meta-value.val-amber{color:var(--amber)}
+.meta-value.val-red{color:var(--red)}
+.meta-value.val-cyan{color:var(--cyan)}
+.snr-bars{letter-spacing:2px;margin-left:6px}
+
+/* ── TIGHTBEAM TARGETING ── */
+.tightbeam-panel{flex-shrink:0;max-height:180px;overflow:hidden;display:flex;flex-direction:column}
+.tightbeam-panel .panel-header::before{background:var(--amber)}
+.tightbeam-panel .panel-header{color:var(--amber)}
+.tightbeam-target{
+  display:flex;align-items:center;gap:10px;
+  padding:6px 10px;border-bottom:1px solid #0f1318;
+  font-size:11px;
+}
+.tightbeam-target:last-child{border-bottom:none}
+.tb-name{
+  font-family:var(--font-heading);font-weight:600;
+  color:var(--text);flex:1;text-transform:uppercase;letter-spacing:1px;
+}
+.tb-range{color:#556;font-size:10px;width:60px;text-align:right}
+.tb-status{font-size:10px;font-weight:700;padding:1px 6px;border-radius:2px}
+.status-inrange{color:var(--green);background:#66bb6a15;border:1px solid #66bb6a33}
+.status-outofrange{color:var(--red);background:#ef535015;border:1px solid #ef535033}
+.status-occluded{color:var(--amber);background:#ffa72615;border:1px solid #ffa72633}
+
+/* ── BOTTOM BAR — INTERCEPTED SIGNALS ── */
+.bottom-bar{
+  grid-column:1/-1;grid-row:2/3;
+  border-top:1px solid var(--border);
+  display:flex;flex-direction:column;
+  max-height:160px;
+}
+.bottom-bar .panel-header::before{background:var(--red)}
+.bottom-bar .panel-header{color:var(--red)}
+.bottom-bar .panel-body{overflow-y:auto;padding:6px 10px}
+.intercept-entry{
+  display:flex;align-items:flex-start;gap:10px;
+  padding:5px 0;border-bottom:1px solid #0f1318;font-size:11px;
+}
+.intercept-entry:last-child{border-bottom:none}
+.intercept-freq{
+  color:var(--amber);font-weight:700;width:80px;flex-shrink:0;font-size:10px;
+}
+.intercept-decode{
+  color:var(--cyan);width:36px;flex-shrink:0;text-align:right;font-size:10px;
+}
+.intercept-fragment{color:var(--text);line-height:1.4;flex:1}
+.intercept-fragment .garbled{color:#ef535066}
+.intercept-fragment .static{color:#44556688;letter-spacing:1px}
+.intercept-empty{color:#334;font-style:italic;padding:10px 0}
+
+/* ── INTERCEPT SCANNING INDICATOR ── */
+.intercept-scanning{
+  display:flex;align-items:center;gap:8px;
+  font-size:10px;letter-spacing:2px;
+  color:rgba(77,208,225,0.4);text-transform:uppercase;
+  padding:8px;
+}
+.intercept-scanning.hidden{display:none}
+.intercept-scanning .scan-dot{
+  width:6px;height:6px;border-radius:50%;
+  background:rgba(77,208,225,0.5);
+  animation:scan-pulse 2s ease-in-out infinite;
+}
+@keyframes scan-pulse{
+  0%,100%{opacity:0.3;box-shadow:none}
+  50%{opacity:1;box-shadow:0 0 6px rgba(77,208,225,0.5)}
+}
+
+/* ── DRIFT WHISPERS ── */
+#driftWhispers{display:none}
+.drift-panel{border-top:1px solid #ab47bc33}
+.drift-panel .panel-header{color:var(--magenta)}
+.drift-panel .panel-header::before{background:var(--magenta)}
+.drift-whisper{
+  padding:6px 10px;font-size:12px;
+  color:var(--magenta);font-style:italic;
+  line-height:1.5;border-bottom:1px solid #ab47bc11;
+  text-shadow:0 0 8px #ab47bc44;
+  animation:whisper-fade 8s ease-in-out infinite;
+}
+.drift-whisper.garbled{
+  color:#ab47bc88;
+  animation:whisper-glitch 4s steps(3) infinite;
+}
+@keyframes whisper-fade{0%,100%{opacity:.6}50%{opacity:1}}
+@keyframes whisper-glitch{
+  0%{opacity:.5;transform:translateX(0)}
+  25%{opacity:.8;transform:translateX(-1px)}
+  50%{opacity:.3;transform:translateX(2px)}
+  75%{opacity:.9;transform:translateX(0)}
+}
+
+/* ── STATUS BAR ── */
+.status-bar{
+  display:flex;align-items:center;gap:12px;
+  padding:4px 12px;background:#080b10;
+  border-top:1px solid var(--border);font-size:10px;color:#445;
+  flex-shrink:0;
+}
+.status-dot{
+  width:6px;height:6px;border-radius:50%;
+  background:var(--green);box-shadow:0 0 4px var(--green);
+  animation:freq-blink 3s ease-in-out infinite;
+}
+.status-dot.error{background:var(--red);box-shadow:0 0 4px var(--red)}
+.status-bar .status-label{color:#556}
+.status-bar .status-val{color:var(--text)}
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════
+     TOP BAR — ACTIVE FREQUENCIES
+     DM: Add/remove freq-chip divs. Classes: active, traffic, anomalous
+     ══════════════════════════════════════════════════════ -->
+<div class="freq-bar" id="frequencies">
+  <span class="freq-bar-label">Monitored Frequencies</span>
+  <div class="freq-chip active" data-freq="121.5" data-label="DISTRESS">121.5 MHz — DISTRESS</div>
+  <div class="freq-chip active" data-freq="156.8" data-label="CW COMMON">156.8 MHz — CW COMMON</div>
+  <div class="freq-chip active" data-freq="243.0" data-label="COMMERCIAL">243.0 MHz — COMMERCIAL</div>
+  <div class="freq-chip" data-freq="445.0" data-label="UNKNOWN">445.0 MHz — UNKNOWN</div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     MAIN GRID
+     ══════════════════════════════════════════════════════ -->
+<div class="main-grid">
+
+  <!-- ── LEFT COLUMN: INCOMING TRANSMISSIONS ── -->
+  <!-- DM: Add/remove .transmission divs. data-encrypted: false|true|partial -->
+  <div class="panel left-col">
+    <div class="panel-header">Incoming Transmissions</div>
+    <div class="panel-body" id="transmissions">
+      <div class="transmission" data-sender="ANCHOR POINT CONTROL" data-strength="5" data-encrypted="false">
+        <div class="tx-header">
+          <span class="tx-sender">ANCHOR POINT CONTROL</span>
+          <span class="tx-strength strength-strong">■■■■■</span>
+          <span class="tx-encrypt tx-clear">CLEAR</span>
+          <span class="tx-time">00:00</span>
+        </div>
+        <div class="tx-body">Docking confirmed. Bay 7. Welcome to Anchor Point, Captain.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── RIGHT COLUMN ── -->
+  <div class="right-col">
+
+    <!-- ── SIGNAL ANALYSIS PANEL ── -->
+    <!-- DM: Change waveform class on .waveform-bars container:
+         waveform-idle | waveform-clear | waveform-encrypted |
+         waveform-weak | waveform-drift | waveform-builder
+         Update .signal-meta values for selected signal -->
+    <div class="panel signal-panel" id="signalAnalysis">
+      <div class="panel-header">Signal Analysis</div>
+      <div class="panel-body">
+
+        <!-- WAVEFORM -->
+        <div class="waveform-display">
+          <span class="waveform-label">Waveform</span>
+          <div class="waveform-bars waveform-idle" id="waveformContainer">
+            <!-- 48 bars generated by JS on load -->
+          </div>
+        </div>
+
+        <!-- SPECTRUM ANALYZER -->
+        <!-- DM: Set bar heights via inline style or data-height on each .spectrum-bar -->
+        <div class="spectrum-display">
+          <div class="spectrum-label">Spectrum Analyzer</div>
+          <div class="spectrum-bars" id="spectrumBars">
+            <!-- 24 bars generated by JS on load -->
+          </div>
+          <div class="spectrum-scale">
+            <span>100 MHz</span><span>200</span><span>300</span><span>400</span><span>500 MHz</span>
+          </div>
+        </div>
+
+        <!-- SIGNAL METADATA -->
+        <div class="signal-meta" id="signalMeta">
+          <div class="meta-row"><span class="meta-label">FREQ:</span><span class="meta-value" id="metaFreq">— — —</span></div>
+          <div class="meta-row"><span class="meta-label">MOD:</span><span class="meta-value" id="metaMod">— —</span></div>
+          <div class="meta-row"><span class="meta-label">BW:</span><span class="meta-value" id="metaBw">— — —</span></div>
+          <div class="meta-row"><span class="meta-label">SNR:</span><span class="meta-value" id="metaSnr">— —</span><span class="snr-bars" id="metaSnrBars"></span></div>
+          <div class="meta-row"><span class="meta-label">STATUS:</span><span class="meta-value" id="metaStatus">No signal selected</span></div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ── TIGHTBEAM TARGETING ── -->
+    <!-- DM: Add/remove .tightbeam-target divs. status classes: status-inrange, status-outofrange, status-occluded -->
+    <div class="panel tightbeam-panel">
+      <div class="panel-header">Tightbeam Targeting</div>
+      <div class="panel-body" id="tightbeamTargets">
+        <div class="tightbeam-target" data-name="Anchor Point" data-range="2.4km" data-status="In Range">
+          <span class="tb-name">ANCHOR POINT</span>
+          <span class="tb-range">2.4 km</span>
+          <span class="tb-status status-inrange">IN RANGE</span>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /right-col -->
+
+  <!-- ── BOTTOM BAR: INTERCEPTED SIGNALS ── -->
+  <!-- DM: Add .intercept-entry divs. Use <span class="garbled"> and <span class="static"> for corrupted text -->
+  <div class="panel bottom-bar">
+    <div class="panel-header">Intercepted Signals — Passive Intercept</div>
+    <div class="panel-body" id="interceptedSignals">
+      <div class="intercept-empty">Passive intercept running — no signals captured</div>
+      <div class="intercept-scanning" id="interceptScanning">
+        <span class="scan-dot"></span> PASSIVE INTERCEPT ACTIVE
+      </div>
+    </div>
+  </div>
+
+</div><!-- /main-grid -->
+
+<!-- ══════════════════════════════════════════════════════
+     DRIFT WHISPERS — Only visible when body.drift-active
+     DM: Add .drift-whisper divs. Use class "garbled" for corrupted entries
+     ══════════════════════════════════════════════════════ -->
+<div id="driftWhispers" class="panel drift-panel">
+  <div class="panel-header">Unknown Source — Anomalous Band</div>
+  <div class="panel-body">
+    <div class="drift-whisper">"...they built the corridors for a reason..."</div>
+    <div class="drift-whisper garbled">"...y██r na██ is..."</div>
+  </div>
+</div>
+
+<!-- ── STATUS BAR ── -->
+<div class="status-bar">
+  <span class="status-dot" id="syncDot"></span>
+  <span class="status-label">SYNC:</span>
+  <span class="status-val" id="syncStatus">LIVE</span>
+  <span style="margin-left:auto" class="status-label">COMMS ARRAY:</span>
+  <span class="status-val">ONLINE</span>
+  <span class="status-label" style="margin-left:12px">PASSIVE INTERCEPT:</span>
+  <span class="status-val">ACTIVE</span>
+  <span class="status-label" style="margin-left:12px">ENCRYPTION:</span>
+  <span class="status-val">STANDARD</span>
+</div>
+
+<script>
+(function(){
+  /* ── Generate waveform bars ── */
+  const wfContainer = document.getElementById('waveformContainer');
+  const BAR_COUNT = 48;
+  for(let i=0;i<BAR_COUNT;i++){
+    const bar = document.createElement('div');
+    bar.className='wf-bar';
+    /* Phase offset per bar creates the travelling wave effect */
+    const phase = (i/BAR_COUNT)*360;
+    const delay = -(i/BAR_COUNT)*2; /* 2s = animation duration for clear */
+    bar.style.animationDelay = delay+'s';
+    /* Vary peak height to create natural sine envelope */
+    const envelope = Math.sin((i/BAR_COUNT)*Math.PI);
+    bar.style.setProperty('--wf-peak', Math.max(8, Math.round(envelope*60))+'px');
+    wfContainer.appendChild(bar);
+  }
+
+  /* ── Generate spectrum bars ── */
+  const specContainer = document.getElementById('spectrumBars');
+  const SPEC_COUNT = 24;
+  const coldStartHeights = [
+    12,18,8,22,14,10,6,16,20,11,7,24,15,9,13,19,8,21,10,14,17,6,11,9
+  ];
+  for(let i=0;i<SPEC_COUNT;i++){
+    const bar = document.createElement('div');
+    bar.className='spectrum-bar';
+    const h = coldStartHeights[i] || 10;
+    bar.style.height = h+'%';
+    /* Color by amplitude */
+    if(h>20) bar.classList.add('high');
+    else if(h>14) bar.classList.add('mid');
+    /* Randomize animation phase for organic feel */
+    bar.style.animationDelay = -(Math.random()*2).toFixed(2)+'s';
+    bar.style.animationDuration = (1.5+Math.random()*1.5).toFixed(2)+'s';
+    bar.style.setProperty('--spec-flux', (.7+Math.random()*.3).toFixed(2));
+    specContainer.appendChild(bar);
+  }
+
+  /* ── Auto-Sync ── */
+  const SYNC_SECTIONS = [
+    'frequencies','transmissions','signalAnalysis','spectrumBars',
+    'tightbeamTargets','interceptedSignals','driftWhispers'
+  ];
+  let syncInterval = 30000;
+  let backoff = 1;
+  const syncDot = document.getElementById('syncDot');
+  const syncStatus = document.getElementById('syncStatus');
+
+  function sync(){
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', window.location.href + '?_t=' + Date.now(), true);
+    xhr.timeout = 10000;
+    xhr.onload = function(){
+      if(xhr.status===200){
+        backoff = 1;
+        syncDot.classList.remove('error');
+        syncStatus.textContent = 'LIVE';
+        try{
+          const parser = new DOMParser();
+          const doc = parser.parseFromString(xhr.responseText,'text/html');
+          /* Sync each section */
+          SYNC_SECTIONS.forEach(function(id){
+            const remote = doc.getElementById(id);
+            const local = document.getElementById(id);
+            if(remote && local && remote.innerHTML !== local.innerHTML){
+              local.innerHTML = remote.innerHTML;
+            }
+          });
+          /* Sync waveform class */
+          const remoteWf = doc.getElementById('waveformContainer');
+          const localWf = document.getElementById('waveformContainer');
+          if(remoteWf && localWf && remoteWf.className !== localWf.className){
+            localWf.className = remoteWf.className;
+          }
+          /* Sync drift-active */
+          const remoteBody = doc.querySelector('body');
+          if(remoteBody){
+            if(remoteBody.classList.contains('drift-active')){
+              document.body.classList.add('drift-active');
+            } else {
+              document.body.classList.remove('drift-active');
+            }
+          }
+          /* Re-generate bars if spectrum was synced */
+          recolorSpectrumBars();
+        }catch(e){/* parse error — skip */}
+      }
+      setTimeout(sync, syncInterval * backoff);
+    };
+    xhr.onerror = xhr.ontimeout = function(){
+      backoff = Math.min(backoff * 2, 8);
+      syncDot.classList.add('error');
+      syncStatus.textContent = 'RETRY';
+      setTimeout(sync, syncInterval * backoff);
+    };
+    xhr.send();
+  }
+
+  function recolorSpectrumBars(){
+    document.querySelectorAll('#spectrumBars .spectrum-bar').forEach(function(bar){
+      const h = parseInt(bar.style.height)||10;
+      bar.classList.remove('high','mid','peak');
+      if(h>80) bar.classList.add('peak');
+      else if(h>50) bar.classList.add('high');
+      else if(h>25) bar.classList.add('mid');
+    });
+  }
+
+  /* ── Intercept scanning indicator ── */
+  function updateInterceptIndicator(){
+    const entries = document.querySelectorAll('#interceptedSignals .intercept-entry');
+    const indicator = document.getElementById('interceptScanning');
+    if(indicator){
+      if(entries.length > 0){
+        indicator.classList.add('hidden');
+      } else {
+        indicator.classList.remove('hidden');
+      }
+    }
+  }
+  updateInterceptIndicator();
+  const interceptObserver = new MutationObserver(updateInterceptIndicator);
+  const interceptPanel = document.getElementById('interceptedSignals');
+  if(interceptPanel) interceptObserver.observe(interceptPanel, {childList:true, subtree:true});
+
+  /* Start sync after initial delay */
+  setTimeout(sync, syncInterval);
+
+  /* ── Regenerate waveform bars after sync replaces container ── */
+  const observer = new MutationObserver(function(mutations){
+    mutations.forEach(function(m){
+      if(m.type==='childList'){
+        const wf = document.getElementById('waveformContainer');
+        if(wf && wf.children.length===0){
+          for(let i=0;i<BAR_COUNT;i++){
+            const bar = document.createElement('div');
+            bar.className='wf-bar';
+            const delay = -(i/BAR_COUNT)*2;
+            bar.style.animationDelay = delay+'s';
+            const envelope = Math.sin((i/BAR_COUNT)*Math.PI);
+            bar.style.setProperty('--wf-peak', Math.max(8, Math.round(envelope*60))+'px');
+            wf.appendChild(bar);
+          }
+        }
+      }
+    });
+  });
+  const signalPanel = document.getElementById('signalAnalysis');
+  if(signalPanel) observer.observe(signalPanel,{childList:true,subtree:true});
+
+})();
+</script>
+</body>
+</html>
